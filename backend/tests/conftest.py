@@ -4,6 +4,7 @@ os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["ENABLE_OPENAI"] = "true"
 os.environ.pop("OPENAI_API_KEY", None)
+os.environ.pop("GEMINI_API_KEY", None)
 
 import pytest
 from fastapi.testclient import TestClient

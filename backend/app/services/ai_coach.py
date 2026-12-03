@@ -1,26 +1,58 @@
 import os
 import re
 from textwrap import shorten
+from urllib.parse import quote
+
+import httpx
 
 from app.core.config import get_settings
 from app.schemas.ai import AICoachOutput
 from app.services.skill_extractor import SkillComparison
 
+DEFAULT_GEMINI_MODELS = (
+    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-2.0-flash",
+)
+
+SYSTEM_PROMPT = (
+    "You are an expert career coach for college students. "
+    "Generate every recommendation, suggestion, interview "
+    "question, answer strategy, study plan, summary, and "
+    "pitch from the provided resume and job description. "
+    "Do not use generic boilerplate. Do not invent experience "
+    "the candidate has not shown. Every recommendation must "
+    "be grounded in the resume text, the job description, the "
+    "matched skills, the missing skills, or the score breakdown. "
+    "If a skill is missing, frame it as a learning/preparation "
+    "gap instead of pretending the candidate has it. Do not say "
+    "the candidate is currently learning something unless the "
+    "resume explicitly says so. Use conditional language such as "
+    "'if you have used it' or 'prepare a small project' for skills "
+    "that are missing. Do not recommend listing certifications, "
+    "coursework, projects, or skills unless the candidate has completed "
+    "them. Instead recommend completing a small proof project first. "
+    "Every sentence must be clean natural language, with no debug text, "
+    "schema field names, random numbers, or metadata. Be specific, "
+    "practical, and interview-focused."
+)
+
 
 class AICoachConfigurationError(RuntimeError):
-    """Raised when the OpenAI integration is not configured."""
+    """Raised when no AI provider is configured."""
 
 
 class AICoachGenerationError(RuntimeError):
-    """Raised when the OpenAI API call fails."""
+    """Raised when the AI API call fails."""
 
 
 class AICoachService:
-    """Generate all coaching content through the OpenAI API.
+    """Generate all coaching content through Gemini or OpenAI.
 
     Phase 6 intentionally does not use static interview questions or local
     suggestion templates. The deterministic services still compute facts
-    such as matched skills and score breakdown, then OpenAI generates the
+    such as matched skills and score breakdown, then the AI generates the
     human-facing guidance from that data.
     """
 
@@ -34,16 +66,21 @@ class AICoachService:
         skills: SkillComparison,
         score_breakdown: dict[str, float],
     ) -> AICoachOutput:
-        api_key = os.getenv("OPENAI_API_KEY", "")
-        if not self.settings.enable_openai:
+        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+        openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not self.settings.enable_openai and not gemini_key:
             raise AICoachConfigurationError("ENABLE_OPENAI must be true for Phase 6.")
-        if not api_key:
+        if not gemini_key and not openai_key:
             raise AICoachConfigurationError(
-                "OPENAI_API_KEY is required. Phase 6 generates coaching content with OpenAI."
+                "OPENAI_API_KEY is required (or set GEMINI_API_KEY). Phase 6 generates coaching content with AI."
             )
 
+        use_gemini = bool(gemini_key)
+        provider_label = "Gemini" if use_gemini else "OpenAI"
+
         try:
-            coach_output = self._generate_with_openai(
+            generate_once = self._generate_with_gemini if use_gemini else self._generate_with_openai
+            coach_output = generate_once(
                 resume_text=resume_text,
                 job_description=job_description,
                 skills=skills,
@@ -51,7 +88,7 @@ class AICoachService:
             )
             quality_issues = self._quality_issues(coach_output)
             if quality_issues:
-                coach_output = self._generate_with_openai(
+                coach_output = generate_once(
                     resume_text=resume_text,
                     job_description=job_description,
                     skills=skills,
@@ -61,22 +98,83 @@ class AICoachService:
                 quality_issues = self._quality_issues(coach_output)
                 if quality_issues:
                     raise AICoachGenerationError(
-                        "OpenAI returned malformed or insufficiently grounded coaching content."
+                        f"{provider_label} returned malformed or insufficiently grounded coaching content."
                     )
             return coach_output
         except Exception as exc:
             if isinstance(exc, AICoachGenerationError):
                 raise
             error_message = str(exc)
-            if "insufficient_quota" in error_message or "exceeded your current quota" in error_message:
+            if "insufficient_quota" in error_message or "exceeded your current quota" in error_message or "429" in error_message:
                 raise AICoachGenerationError(
-                    "OpenAI quota is unavailable for this API key. Check billing/quota or use another key."
+                    f"{provider_label} quota is unavailable for this API key. Check billing/quota or use another key."
                 ) from exc
-            if "Incorrect API key" in error_message or "invalid_api_key" in error_message:
+            if "Incorrect API key" in error_message or "invalid_api_key" in error_message or "API_KEY_INVALID" in error_message:
                 raise AICoachGenerationError(
-                    "OpenAI authentication failed. Check OPENAI_API_KEY."
+                    f"{provider_label} authentication failed. Check your API key."
                 ) from exc
-            raise AICoachGenerationError("OpenAI coaching generation failed.") from exc
+            raise AICoachGenerationError(f"{provider_label} coaching generation failed.") from exc
+
+    def _generate_with_gemini(
+        self,
+        resume_text: str,
+        job_description: str,
+        skills: SkillComparison,
+        score_breakdown: dict[str, float],
+        quality_feedback: list[str] | None = None,
+    ) -> AICoachOutput:
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        configured_model = os.getenv("GEMINI_MODEL", "").strip()
+        models = (configured_model,) if configured_model else DEFAULT_GEMINI_MODELS
+        prompt = (
+            self._build_prompt(
+                resume_text=resume_text,
+                job_description=job_description,
+                skills=skills,
+                score_breakdown=score_breakdown,
+                quality_feedback=quality_feedback,
+            )
+            + "\nReturn ONLY valid JSON matching this exact structure:\n"
+            + '{"ai_summary":"string","resume_recommendations":["4+ strings"],'
+            + '"job_alignment_advice":["3+ strings"],'
+            + '"interview_questions":[{"question":"string","why_it_matters":"string","strong_answer_points":["2+ strings"]}],'
+            + '"answer_strategy":["4+ strings"],"study_plan":["7 strings"],"recruiter_pitch":"string"}\n'
+            + "Include at least 5 interview_questions items and at least 7 study_plan items."
+        )
+        payload = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.4},
+        }
+
+        last_error: Exception | None = None
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
+            response = httpx.post(
+                url,
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                json=payload,
+                timeout=30.0,
+            )
+            if response.is_success:
+                data = response.json()
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                raw_text = "".join(part.get("text", "") for part in parts).strip()
+                if not raw_text:
+                    raise AICoachGenerationError("Gemini returned an empty response.")
+                if raw_text.startswith("```"):
+                    raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text).strip()
+                coach_output = AICoachOutput.model_validate_json(raw_text)
+                coach_output.ai_provider = f"gemini:{model}"
+                coach_output.ai_generated = True
+                return coach_output
+
+            last_error = AICoachGenerationError(f"Gemini API error ({response.status_code}): {response.text[:200]}")
+            if response.status_code == 404 and not configured_model:
+                continue
+            raise last_error
+
+        raise last_error or AICoachGenerationError("Gemini coaching generation failed.")
 
     def _generate_with_openai(
         self,
@@ -87,34 +185,14 @@ class AICoachService:
         quality_feedback: list[str] | None = None,
     ) -> AICoachOutput:
         from openai import OpenAI
-        api_key = os.getenv("OPENAI_API_KEY", "")
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
         client = OpenAI(api_key=api_key)
         response = client.responses.parse(
             model=self.settings.openai_model,
             input=[
                 {
                     "role": "system",
-                    "content": (
-                        "You are an expert career coach for college students. "
-                        "Generate every recommendation, suggestion, interview "
-                        "question, answer strategy, study plan, summary, and "
-                        "pitch from the provided resume and job description. "
-                        "Do not use generic boilerplate. Do not invent experience "
-                        "the candidate has not shown. Every recommendation must "
-                        "be grounded in the resume text, the job description, the "
-                        "matched skills, the missing skills, or the score breakdown. "
-                        "If a skill is missing, frame it as a learning/preparation "
-                        "gap instead of pretending the candidate has it. Do not say "
-                        "the candidate is currently learning something unless the "
-                        "resume explicitly says so. Use conditional language such as "
-                        "'if you have used it' or 'prepare a small project' for skills "
-                        "that are missing. Do not recommend listing certifications, "
-                        "coursework, projects, or skills unless the candidate has completed "
-                        "them. Instead recommend completing a small proof project first. "
-                        "Every sentence must be clean natural language, with no debug text, "
-                        "schema field names, random numbers, or metadata. Be specific, "
-                        "practical, and interview-focused."
-                    ),
+                    "content": SYSTEM_PROMPT,
                 },
                 {
                     "role": "user",

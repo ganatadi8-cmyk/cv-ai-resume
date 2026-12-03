@@ -38,3 +38,4 @@ build/
 
 # Ignore user-specific files
 .gitconfig
+.vercel

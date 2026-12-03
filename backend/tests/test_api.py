@@ -127,3 +127,97 @@ def test_analyze_returns_openai_quota_error(client, monkeypatch):
 
     assert response.status_code == 502
     assert "OpenAI quota is unavailable" in response.json()["detail"]
+
+
+def test_health_endpoint_returns_ok(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_analyze_supports_gemini_api_key(client, monkeypatch):
+    import json
+    import httpx
+    from app.schemas.ai import AICoachOutput, InterviewQuestion
+
+    sample_output = AICoachOutput(
+        ai_summary="Candidate matches Python and FastAPI requirements with SQL gaps to address.",
+        resume_recommendations=[
+            "Highlight FastAPI endpoints and PostgreSQL schemas in Projects.",
+            "Quantify API latency improvements in your Internship bullets.",
+            "Add a small proof project if you have used Docker in coursework.",
+            "Reorder Skills to place Python, FastAPI, and SQL first.",
+        ],
+        job_alignment_advice=[
+            "Emphasize your REST API work with FastAPI during screening.",
+            "Connect your Python automation scripts to backend service reliability.",
+            "Frame cloud container skills as preparation goals unless used in a project.",
+        ],
+        interview_questions=[
+            InterviewQuestion(
+                question=f"How did you structure database queries in your FastAPI project {i}?",
+                why_it_matters=f"Tests practical backend database understanding ({i}).",
+                strong_answer_points=[
+                    "Describe SQLAlchemy session management.",
+                    "Explain indexing or schema design choices.",
+                ],
+            )
+            for i in range(1, 6)
+        ],
+        answer_strategy=[
+            "Lead with the concrete REST API architecture you built.",
+            "Explain measurable impact from your internship scripts.",
+            "Use STAR structure when walking through debugging issues.",
+            "Be honest about missing tools and share how you practice them.",
+        ],
+        study_plan=[f"Day {i}: Practice backend concepts and system design." for i in range(1, 8)],
+        recruiter_pitch="I am a CS student experienced in Python, FastAPI, and SQL backend APIs.",
+    )
+    valid_json = json.dumps(sample_output.model_dump(exclude={"ai_provider", "ai_generated"}))
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, status_code, data=None, text=""):
+            self.status_code = status_code
+            self._data = data or {}
+            self.text = text
+
+        @property
+        def is_success(self):
+            return 200 <= self.status_code < 300
+
+        def json(self):
+            return self._data
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "json": json})
+        if len(calls) == 1:
+            return FakeResponse(404, text="model not found")
+        return FakeResponse(
+            200,
+            {"candidates": [{"content": {"parts": [{"text": valid_json}]}}]},
+        )
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(httpx, "post", fake_post)
+
+    resume_text = b"""
+    Alex Student
+    Email: alex@example.com
+    Education Bachelor Computer Science
+    Skills Python SQL PostgreSQL FastAPI Docker Git
+    Projects built REST API with FastAPI and PostgreSQL database.
+    Internship developed Python automation scripts.
+    """
+    response = client.post(
+        "/api/analyze",
+        files={"resume": ("resume.txt", resume_text, "text/plain")},
+        data={"job_description": "Need Python FastAPI SQL PostgreSQL Docker AWS backend intern"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["ai_generated"] is True
+    assert payload["ai_provider"].startswith("gemini:")
+    assert len(calls) == 2
+    assert calls[0]["headers"]["x-goog-api-key"] == "test-gemini-key"

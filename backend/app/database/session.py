@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from threading import Lock
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -20,9 +21,19 @@ if settings.database_url.startswith("sqlite"):
 
 engine = create_engine(settings.database_url, **engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+_db_init_lock = Lock()
+_db_initialized = False
 
 
 def get_db() -> Generator[Session, None, None]:
+    global _db_initialized
+    if settings.app_env != "test" and not _db_initialized:
+        with _db_init_lock:
+            if not _db_initialized:
+                from app.database.init_db import init_database
+
+                init_database()
+                _db_initialized = True
     db = SessionLocal()
     try:
         yield db

@@ -1,4 +1,7 @@
-const API_BASE_URL = "http://127.0.0.1:8016";
+const isLocalDev =
+  (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
+  window.location.port === "5516";
+const API_BASE_URL = isLocalDev ? "http://127.0.0.1:8016" : "";
 const form = document.querySelector("#form");
 const statusText = document.querySelector("#status");
 const result = document.querySelector("#result");
@@ -9,27 +12,32 @@ function listItems(values) {
 }
 
 async function loadHistory() {
-  const response = await fetch(`${API_BASE_URL}/api/analyses`);
-  const analyses = await response.json();
-  history.innerHTML = analyses
-    .map(
-      (analysis) => `
-        <div class="history-row">
-          <span>${analysis.resume_filename}</span>
-          <strong>${analysis.match_score}%</strong>
-        </div>
-      `
-    )
-    .join("");
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/analyses`);
+    if (!response.ok) return;
+    const analyses = await response.json();
+    history.innerHTML = analyses
+      .map(
+        (analysis) => `
+          <div class="history-row">
+            <span>${analysis.resume_filename}</span>
+            <strong>${analysis.match_score}%</strong>
+          </div>
+        `
+      )
+      .join("");
+  } catch {
+    history.innerHTML = "";
+  }
 }
 
 async function checkApi() {
   try {
-    const response = await fetch(`${API_BASE_URL}/`);
+    const response = await fetch(`${API_BASE_URL}/api/health`);
     if (!response.ok) throw new Error("offline");
     statusText.textContent = "API Online";
   } catch {
-    statusText.textContent = "API Offline - start backend on port 8016";
+    statusText.textContent = "API Offline - start backend or deploy API";
   }
 }
 

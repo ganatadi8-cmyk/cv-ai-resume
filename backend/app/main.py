@@ -28,8 +28,9 @@ app.add_middleware(
 
 
 @app.get("/")
+@app.get("/api/health")
 def health_check() -> dict[str, str]:
-    return {"message": "Phase 5 production-style API is running"}
+    return {"message": "Phase 6 production-style API is running", "status": "ok"}
 
 
 app.include_router(router)
