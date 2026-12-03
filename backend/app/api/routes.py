@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -26,10 +26,27 @@ scoring = ScoringEngine()
 coach = AICoachService()
 
 
+def _normalize_client_id(
+    x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+) -> str | None:
+    if not x_client_id:
+        return None
+    cleaned = x_client_id.strip()
+    return cleaned[:64] if cleaned else None
+
+
+def _get_owned_analysis(db: Session, analysis_id: int, client_id: str | None) -> Analysis:
+    analysis = db.get(Analysis, analysis_id)
+    if analysis is None or analysis.client_id != client_id:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    return analysis
+
+
 @router.post("/analyze", response_model=AnalysisResponse)
 async def analyze_resume(
     resume: UploadFile = File(...),
     job_description: str = Form(""),
+    client_id: str | None = Depends(_normalize_client_id),
     db: Session = Depends(get_db),
 ) -> Analysis:
     if not job_description.strip():
@@ -59,6 +76,7 @@ async def analyze_resume(
         ) from exc
 
     analysis = Analysis(
+        client_id=client_id,
         resume_filename=resume.filename or "resume",
         resume_text=resume_text,
         job_description=job_description,
@@ -87,26 +105,34 @@ async def analyze_resume(
 
 
 @router.get("/analyses", response_model=list[AnalysisResponse])
-def list_analyses(db: Session = Depends(get_db)) -> list[Analysis]:
-    return db.query(Analysis).order_by(Analysis.id.desc()).all()
+def list_analyses(
+    client_id: str | None = Depends(_normalize_client_id),
+    db: Session = Depends(get_db),
+) -> list[Analysis]:
+    query = db.query(Analysis)
+    if client_id is None:
+        query = query.filter(Analysis.client_id.is_(None))
+    else:
+        query = query.filter(Analysis.client_id == client_id)
+    return query.order_by(Analysis.id.desc()).all()
 
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisResponse)
-def get_analysis(analysis_id: int, db: Session = Depends(get_db)) -> Analysis:
-    analysis = db.get(Analysis, analysis_id)
-    if analysis is None:
-        raise HTTPException(status_code=404, detail="Analysis not found.")
-    return analysis
+def get_analysis(
+    analysis_id: int,
+    client_id: str | None = Depends(_normalize_client_id),
+    db: Session = Depends(get_db),
+) -> Analysis:
+    return _get_owned_analysis(db, analysis_id, client_id)
 
 
 @router.get("/analyses/{analysis_id}/interview-kit", response_model=InterviewKitResponse)
 def get_interview_kit(
     analysis_id: int,
+    client_id: str | None = Depends(_normalize_client_id),
     db: Session = Depends(get_db),
 ) -> InterviewKitResponse:
-    analysis = db.get(Analysis, analysis_id)
-    if analysis is None:
-        raise HTTPException(status_code=404, detail="Analysis not found.")
+    analysis = _get_owned_analysis(db, analysis_id, client_id)
 
     return InterviewKitResponse(
         analysis_id=analysis.id,
@@ -121,9 +147,11 @@ def get_interview_kit(
 
 
 @router.delete("/analyses/{analysis_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_analysis(analysis_id: int, db: Session = Depends(get_db)) -> None:
-    analysis = db.get(Analysis, analysis_id)
-    if analysis is None:
-        raise HTTPException(status_code=404, detail="Analysis not found.")
+def delete_analysis(
+    analysis_id: int,
+    client_id: str | None = Depends(_normalize_client_id),
+    db: Session = Depends(get_db),
+) -> None:
+    analysis = _get_owned_analysis(db, analysis_id, client_id)
     db.delete(analysis)
     db.commit()

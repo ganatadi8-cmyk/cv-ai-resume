@@ -223,3 +223,43 @@ def test_analyze_supports_gemini_api_key(client, monkeypatch):
     assert payload["ai_provider"].startswith("gemini:")
     assert len(calls) == 3
     assert calls[0]["headers"]["x-goog-api-key"] == "test-gemini-key"
+
+
+def test_analyses_are_isolated_per_client_id(client, monkeypatch):
+    monkeypatch.setattr(routes.coach, "generate", fake_openai_guidance)
+    resume_text = b"""
+    Alex Student
+    Email: alex@example.com
+    Education Bachelor Computer Science
+    Skills Python SQL PostgreSQL FastAPI Docker Git
+    Projects built REST API with FastAPI and PostgreSQL database.
+    Internship developed Python automation scripts.
+    """
+    jd_text = "Need Python FastAPI SQL PostgreSQL backend intern"
+
+    res_a = client.post(
+        "/api/analyze",
+        headers={"X-Client-Id": "browser-a"},
+        files={"resume": ("gana.txt", resume_text, "text/plain")},
+        data={"job_description": jd_text},
+    )
+    assert res_a.status_code == 200
+    id_a = res_a.json()["id"]
+
+    res_b = client.post(
+        "/api/analyze",
+        headers={"X-Client-Id": "browser-b"},
+        files={"resume": ("varun.txt", resume_text, "text/plain")},
+        data={"job_description": jd_text},
+    )
+    assert res_b.status_code == 200
+
+    list_a = client.get("/api/analyses", headers={"X-Client-Id": "browser-a"}).json()
+    list_b = client.get("/api/analyses", headers={"X-Client-Id": "browser-b"}).json()
+    list_anon = client.get("/api/analyses").json()
+
+    assert [row["resume_filename"] for row in list_a] == ["gana.txt"]
+    assert [row["resume_filename"] for row in list_b] == ["varun.txt"]
+    assert list_anon == []
+    assert client.get(f"/api/analyses/{id_a}", headers={"X-Client-Id": "browser-b"}).status_code == 404
+    assert client.delete(f"/api/analyses/{id_a}", headers={"X-Client-Id": "browser-b"}).status_code == 404

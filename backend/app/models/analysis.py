@@ -32,6 +32,7 @@ class Analysis(Base):
     __tablename__ = "analyses"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    client_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
     resume_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     resume_text: Mapped[str] = mapped_column(Text, nullable=False)
     job_description: Mapped[str] = mapped_column(Text, nullable=False)
