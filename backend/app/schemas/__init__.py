@@ -1,5 +1,17 @@
-from app.schemas.analysis import AnalysisResponse, InterviewKitResponse, ScoreBreakdown
-from app.schemas.ai import AICoachOutput, InterviewQuestion
+from app.schemas.analysis import (
+    AnalysisResponse,
+    AnalysisSummary,
+    InterviewKitResponse,
+    ScoreBreakdown,
+)
+from app.schemas.ai import (
+    AICoachOutput,
+    InterviewQuestion,
+    ResumeProfileInput,
+    TailoredResumeAIOutput,
+    TailorRequest,
+    TailorResponse,
+)
 
 __all__ = [
     "AnalysisResponse",
@@ -7,4 +19,8 @@ __all__ = [
     "ScoreBreakdown",
     "AICoachOutput",
     "InterviewQuestion",
+    "ResumeProfileInput",
+    "TailoredResumeAIOutput",
+    "TailorRequest",
+    "TailorResponse",
 ]

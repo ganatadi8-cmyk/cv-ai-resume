@@ -11,11 +11,22 @@ class Settings:
     cors_origins: list[str]
     enable_openai: bool
     openai_model: str
+    rate_limit_requests_per_hour: int
+    max_upload_bytes: int
+    max_jd_chars: int
 
 
-@lru_cache
 def get_settings() -> Settings:
-    origins = os.getenv("CORS_ORIGINS", "*")
+    origins = os.getenv("CORS_ORIGINS", "")
+    cors_list = (
+        [origin.strip() for origin in origins.split(",") if origin.strip()]
+        if origins.strip()
+        else (
+            ["https://cv-ai-resume-roan.vercel.app"]
+            if os.getenv("VERCEL")
+            else ["*"]
+        )
+    )
     default_db = (
         "sqlite:////tmp/phase6_analyses.db"
         if os.getenv("VERCEL")
@@ -25,7 +36,10 @@ def get_settings() -> Settings:
         app_env=os.getenv("APP_ENV", "development"),
         database_url=os.getenv("DATABASE_URL", default_db).strip(),
         embedding_dimensions=int(os.getenv("EMBEDDING_DIMENSIONS", "128")),
-        cors_origins=[origin.strip() for origin in origins.split(",")],
+        cors_origins=cors_list,
         enable_openai=os.getenv("ENABLE_OPENAI", "true").lower() in {"1", "true", "yes", "on"},
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        rate_limit_requests_per_hour=max(1, int(os.getenv("AI_REQUESTS_PER_HOUR", "25"))),
+        max_upload_bytes=5 * 1024 * 1024,
+        max_jd_chars=12000,
     )

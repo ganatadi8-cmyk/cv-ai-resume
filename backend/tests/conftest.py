@@ -3,6 +3,7 @@ import os
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["ENABLE_OPENAI"] = "true"
+os.environ["AI_REQUESTS_PER_HOUR"] = "100"
 os.environ.pop("OPENAI_API_KEY", None)
 os.environ.pop("GEMINI_API_KEY", None)
 os.environ.pop("Gemini_API_Key", None)

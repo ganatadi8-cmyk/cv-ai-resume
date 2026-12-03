@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cv-ai-resume-roan.vercel.app/sitemap.xml

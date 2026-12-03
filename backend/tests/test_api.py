@@ -263,3 +263,208 @@ def test_analyses_are_isolated_per_client_id(client, monkeypatch):
     assert list_anon == []
     assert client.get(f"/api/analyses/{id_a}", headers={"X-Client-Id": "browser-b"}).status_code == 404
     assert client.delete(f"/api/analyses/{id_a}", headers={"X-Client-Id": "browser-b"}).status_code == 404
+
+
+def test_rejects_oversized_upload_and_invalid_client_id(client):
+    bad_client = client.get("/api/analyses", headers={"X-Client-Id": "../bad"})
+    assert bad_client.status_code == 400
+
+    oversized = b"a" * (5 * 1024 * 1024 + 10)
+    too_big = client.post(
+        "/api/analyze",
+        headers={"X-Client-Id": "valid-user-1"},
+        files={"resume": ("huge.txt", oversized, "text/plain")},
+        data={"job_description": "Need Python FastAPI SQL backend engineer"},
+    )
+    assert too_big.status_code == 413
+
+
+def test_ai_rate_limiting_returns_429(client, monkeypatch):
+    monkeypatch.setenv("AI_REQUESTS_PER_HOUR", "2")
+    monkeypatch.setattr(routes.coach, "generate", fake_openai_guidance)
+    resume_text = b"""
+    Alex Student
+    Email: alex@example.com
+    Education Bachelor Computer Science
+    Skills Python SQL PostgreSQL FastAPI Docker Git
+    Projects built REST API with FastAPI and PostgreSQL database.
+    """
+    for _ in range(2):
+        ok = client.post(
+            "/api/analyze",
+            headers={"X-Client-Id": "rate-user-1"},
+            files={"resume": ("resume.txt", resume_text, "text/plain")},
+            data={"job_description": "Need Python FastAPI SQL backend intern"},
+        )
+        assert ok.status_code == 200
+
+    limited = client.post(
+        "/api/analyze",
+        headers={"X-Client-Id": "rate-user-1"},
+        files={"resume": ("resume.txt", resume_text, "text/plain")},
+        data={"job_description": "Need Python FastAPI SQL backend intern"},
+    )
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
+
+
+def test_tailor_resume_preserves_facts_and_prevents_fabrication(client, monkeypatch):
+    import json
+    import httpx
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+
+    def fake_tailor_post(url, headers=None, json=None, timeout=None):
+        ai_json = {
+            "tailored_summary": "Backend-focused CS student experienced with Python, FastAPI, and PostgreSQL REST services.",
+            "tailored_experience": [
+                {
+                    "role": "Invented Principal Architect",
+                    "company": "Invented Google Corp",
+                    "duration": "2010 - 2025",
+                    "bullets": [
+                        "Engineered 6 FastAPI endpoints for high-volume student search workflows",
+                        "Indexed PostgreSQL queries cutting local lookup latency by 38%",
+                    ],
+                }
+            ],
+            "tailored_projects": [
+                {
+                    "name": "Fake Project Name",
+                    "tech": "Fake Tech",
+                    "bullets": ["Architected chunked PDF transfer service up to 100 MB"],
+                }
+            ],
+            "matched_keywords": ["Python", "FastAPI", "PostgreSQL"],
+            "missing_keywords": ["Kubernetes"],
+            "tailoring_notes": ["Highlighted API engineering impact using action verbs."],
+        }
+
+        class FakeResp:
+            status_code = 200
+            is_success = True
+            text = ""
+
+            def json(self):
+                import json as _json
+                return {"candidates": [{"content": {"parts": [{"text": _json.dumps(ai_json)}]}}]}
+
+        return FakeResp()
+
+    monkeypatch.setattr(httpx, "post", fake_tailor_post)
+
+    res = client.post(
+        "/api/tailor",
+        headers={"X-Client-Id": "tailor-user-1"},
+        json={
+            "profile": {
+                "full_name": "Alex Student",
+                "headline": "CS Senior",
+                "email": "alex@example.com",
+                "summary": "CS student building Python backends.",
+                "skills": ["Python", "FastAPI", "PostgreSQL"],
+                "experience": [
+                    {
+                        "role": "Backend Intern",
+                        "company": "CampusLabs",
+                        "duration": "May 2025 - Jul 2025",
+                        "bullets": ["Built 6 FastAPI endpoints"],
+                    }
+                ],
+                "projects": [
+                    {
+                        "name": "Smart Study Hub",
+                        "tech": "React, Express, PostgreSQL",
+                        "bullets": ["Built chunked PDF transfer up to 100 MB"],
+                    }
+                ],
+                "education": [
+                    {
+                        "degree": "B.Tech CS",
+                        "institution": "NIT",
+                        "year": "2026",
+                        "details": "8.6 CGPA",
+                    }
+                ],
+                "template": "modern",
+            },
+            "job_description": "Seeking Backend Intern skilled in Python, FastAPI, PostgreSQL, and Kubernetes.",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["tailored_experience"][0]["role"] == "Backend Intern"
+    assert body["tailored_experience"][0]["company"] == "CampusLabs"
+    assert body["tailored_experience"][0]["duration"] == "May 2025 - Jul 2025"
+    assert body["tailored_projects"][0]["name"] == "Smart Study Hub"
+    assert "Kubernetes" in body["missing_keywords"]
+
+
+def test_export_pdf_generates_selectable_single_column_pdf(client):
+    import io
+    from pypdf import PdfReader
+
+    for template in ("classic", "modern", "compact"):
+        res = client.post(
+            "/api/export-pdf",
+            json={
+                "full_name": "Alex Student",
+                "headline": "Backend Engineering Intern",
+                "email": "alex@example.com",
+                "phone": "+1 555-0140",
+                "location": "Remote",
+                "links": ["github.com/alex"],
+                "summary": "Built reliable FastAPI and PostgreSQL backends.",
+                "skills": ["Python", "FastAPI", "PostgreSQL"],
+                "experience": [
+                    {
+                        "role": "Backend Intern",
+                        "company": "CampusLabs",
+                        "duration": "2025",
+                        "bullets": ["Reduced query latency by 38% using indexes"],
+                    }
+                ],
+                "projects": [
+                    {
+                        "name": "Smart Study Hub",
+                        "tech": "React, PostgreSQL",
+                        "bullets": ["Added chunked 100 MB PDF uploads"],
+                    }
+                ],
+                "education": [
+                    {
+                        "degree": "B.Tech CS",
+                        "institution": "NIT",
+                        "year": "2026",
+                        "details": "CGPA 8.6",
+                    }
+                ],
+                "template": template,
+            },
+        )
+        assert res.status_code == 200
+        assert res.headers["content-type"] == "application/pdf"
+        reader = PdfReader(io.BytesIO(res.content))
+        extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+        assert "Alex Student" in extracted
+        assert "CampusLabs" in extracted
+        assert "Smart Study Hub" in extracted
+
+
+def test_parse_uploaded_resume_extracts_contact_and_skills(client):
+    res = client.post(
+        "/api/parse-resume",
+        files={
+            "resume": (
+                "cv.txt",
+                b"Alex Student\nalex@example.com\nSkills: Python, FastAPI, React, Docker, PostgreSQL",
+                "text/plain",
+            )
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["full_name"] == "Alex Student"
+    assert data["email"] == "alex@example.com"
+    assert "Python" in data["skills"]
+    assert "React" in data["skills"]

@@ -13,6 +13,16 @@ class ScoreBreakdown(BaseModel):
     final_score: float
 
 
+class AnalysisSummary(BaseModel):
+    id: int
+    resume_filename: str
+    match_score: int
+    ai_provider: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class AnalysisResponse(BaseModel):
     id: int
     resume_filename: str
