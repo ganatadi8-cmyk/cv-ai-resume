@@ -1,5 +1,6 @@
 import os
 import re
+import time
 from textwrap import shorten
 from urllib.parse import quote
 
@@ -10,11 +11,13 @@ from app.schemas.ai import AICoachOutput
 from app.services.skill_extractor import SkillComparison
 
 DEFAULT_GEMINI_MODELS = (
-    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
+    "gemini-2.5-flash-lite",
     "gemini-2.0-flash",
+    "gemini-2.5-flash",
 )
+TRANSIENT_GEMINI_STATUSES = {404, 429, 500, 502, 503, 504}
 
 SYSTEM_PROMPT = (
     "You are an expert career coach for college students. "
@@ -156,14 +159,26 @@ class AICoachService:
         }
 
         last_error: Exception | None = None
-        for model in models:
+        busy_models: list[str] = []
+        attempts = list(models)
+        retried_busy = False
+
+        idx = 0
+        while idx < len(attempts):
+            model = attempts[idx]
+            idx += 1
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
-            response = httpx.post(
-                url,
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                json=payload,
-                timeout=30.0,
-            )
+            try:
+                response = httpx.post(
+                    url,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                    json=payload,
+                    timeout=20.0,
+                )
+            except httpx.RequestError as exc:
+                last_error = AICoachGenerationError(f"Gemini request failed: {exc}")
+                continue
+
             if response.is_success:
                 data = response.json()
                 parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
@@ -177,8 +192,26 @@ class AICoachService:
                 coach_output.ai_generated = True
                 return coach_output
 
-            last_error = AICoachGenerationError(f"Gemini API error ({response.status_code}): {response.text[:200]}")
-            if response.status_code == 404 and not configured_model:
+            if response.status_code == 503:
+                busy_models.append(model)
+                last_error = AICoachGenerationError(
+                    "Gemini is temporarily experiencing high demand. Please wait a few seconds and try again."
+                )
+            else:
+                last_error = AICoachGenerationError(
+                    f"Gemini API error ({response.status_code}): {response.text[:200]}"
+                )
+
+            if response.status_code in TRANSIENT_GEMINI_STATUSES and not configured_model:
+                if idx == len(attempts) and busy_models and not retried_busy:
+                    retried_busy = True
+                    time.sleep(1.5)
+                    attempts.append(busy_models[0])
+                continue
+            if response.status_code == 503 and configured_model and not retried_busy:
+                retried_busy = True
+                time.sleep(1.5)
+                attempts.append(model)
                 continue
             raise last_error
 

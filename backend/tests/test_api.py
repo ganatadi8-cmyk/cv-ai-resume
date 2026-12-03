@@ -192,6 +192,8 @@ def test_analyze_supports_gemini_api_key(client, monkeypatch):
     def fake_post(url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "headers": headers, "json": json})
         if len(calls) == 1:
+            return FakeResponse(503, text="high demand")
+        if len(calls) == 2:
             return FakeResponse(404, text="model not found")
         return FakeResponse(
             200,
@@ -219,5 +221,5 @@ def test_analyze_supports_gemini_api_key(client, monkeypatch):
     payload = response.json()
     assert payload["ai_generated"] is True
     assert payload["ai_provider"].startswith("gemini:")
-    assert len(calls) == 2
+    assert len(calls) == 3
     assert calls[0]["headers"]["x-goog-api-key"] == "test-gemini-key"
