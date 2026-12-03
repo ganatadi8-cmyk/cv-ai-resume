@@ -66,7 +66,11 @@ class AICoachService:
         skills: SkillComparison,
         score_breakdown: dict[str, float],
     ) -> AICoachOutput:
-        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+        gemini_key = (
+            os.getenv("GEMINI_API_KEY", "").strip()
+            or os.getenv("Gemini_API_Key", "").strip()
+            or os.getenv("RESUME_ANALYZER", "").strip()
+        )
         openai_key = os.getenv("OPENAI_API_KEY", "").strip()
         if not self.settings.enable_openai and not gemini_key:
             raise AICoachConfigurationError("ENABLE_OPENAI must be true for Phase 6.")
@@ -123,7 +127,11 @@ class AICoachService:
         score_breakdown: dict[str, float],
         quality_feedback: list[str] | None = None,
     ) -> AICoachOutput:
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        api_key = (
+            os.getenv("GEMINI_API_KEY", "").strip()
+            or os.getenv("Gemini_API_Key", "").strip()
+            or os.getenv("RESUME_ANALYZER", "").strip()
+        )
         configured_model = os.getenv("GEMINI_MODEL", "").strip()
         models = (configured_model,) if configured_model else DEFAULT_GEMINI_MODELS
         prompt = (
