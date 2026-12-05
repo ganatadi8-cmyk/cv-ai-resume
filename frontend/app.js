@@ -43,6 +43,26 @@ async function safeParseJson(response) {
   }
 }
 
+function formatApiError(payload, fallback) {
+  const detail = payload?.detail ?? payload?.error ?? payload?.message;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        const loc = Array.isArray(item?.loc) ? item.loc.slice(1).join(".") : "";
+        const msg = item?.msg || JSON.stringify(item);
+        return loc ? `${loc}: ${msg}` : msg;
+      })
+      .filter(Boolean);
+    if (messages.length) return messages.join(" | ");
+  }
+  if (detail && typeof detail === "object") {
+    return detail.msg || detail.message || JSON.stringify(detail);
+  }
+  return fallback;
+}
+
 function defaultState() {
   return {
     step: 1,
@@ -1271,7 +1291,7 @@ els.importBtn.addEventListener("click", async () => {
     });
     const payload = await safeParseJson(response);
     if (!response.ok) {
-      els.importFeedback.textContent = payload.detail || "Could not import resume.";
+      els.importFeedback.textContent = formatApiError(payload, "Could not import resume.");
       return;
     }
     applyImportedResume(payload);
@@ -1303,7 +1323,7 @@ els.importTextBtn?.addEventListener("click", async () => {
     });
     const payload = await safeParseJson(response);
     if (!response.ok) {
-      els.importFeedback.textContent = payload.detail || "Could not parse pasted text.";
+      els.importFeedback.textContent = formatApiError(payload, "Could not parse pasted text.");
       return;
     }
     applyImportedResume(payload);
@@ -1427,7 +1447,7 @@ els.tailorBtn.addEventListener("click", async () => {
     });
     const payload = await safeParseJson(response);
     if (!response.ok) {
-      showAlert(payload.detail || "Unable to improve resume right now. Please try again.");
+      showAlert(formatApiError(payload, "Unable to improve resume right now. Please try again."));
       return;
     }
     state.improveResult = payload;
@@ -1512,7 +1532,7 @@ async function exportResumeFile(endpoint, extension, btnEl, defaultLabel) {
     });
     if (!response.ok) {
       const err = await safeParseJson(response);
-      els.downloadStatus.textContent = err.detail || `Could not generate ${extension.toUpperCase()}.`;
+      els.downloadStatus.textContent = formatApiError(err, `Could not generate ${extension.toUpperCase()}.`);
       return;
     }
     const blob = await response.blob();
@@ -1723,8 +1743,9 @@ els.analyzerForm.addEventListener("submit", async (event) => {
     });
     const payload = await safeParseJson(response);
     if (!response.ok) {
-      els.analyzerError.textContent = payload.detail || "Analysis failed.";
-      els.result.innerHTML = `<p class="muted">${escapeHtml(payload.detail || "Analysis failed.")}</p>`;
+      const msg = formatApiError(payload, "Analysis failed.");
+      els.analyzerError.textContent = msg;
+      els.result.innerHTML = `<p class="muted">${escapeHtml(msg)}</p>`;
       return;
     }
     renderAnalysisResult(payload);
