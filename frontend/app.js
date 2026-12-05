@@ -4,6 +4,7 @@ const isLocalDev =
 const API_BASE_URL = isLocalDev ? "http://127.0.0.1:8016" : "";
 const CLIENT_ID_STORAGE_KEY = "cv_ai_client_id";
 const DRAFT_STORAGE_KEY = "cv_ai_builder_draft_v1";
+const THEME_STORAGE_KEY = "gd_theme";
 
 function getClientId() {
   try {
@@ -85,7 +86,14 @@ let state = loadDraft();
 
 const els = {
   autosaveStatus: document.querySelector("#autosave-status"),
+  mobileAutosave: document.querySelector("#mobile-autosave"),
   apiStatus: document.querySelector("#status"),
+  mobileStatus: document.querySelector("#mobile-status"),
+  themeToggle: document.querySelector("#theme-toggle"),
+  mobileThemeToggle: document.querySelector("#mobile-theme-toggle"),
+  menuToggle: document.querySelector("#menu-toggle"),
+  mobileMenu: document.querySelector("#mobile-menu"),
+  navLinks: document.querySelectorAll("[data-nav-mode]"),
   ctaStartBuilder: document.querySelector("#cta-start-builder"),
   ctaSwitchAnalyzer: document.querySelector("#cta-switch-analyzer"),
   tabBuilder: document.querySelector("#tab-builder"),
@@ -93,6 +101,11 @@ const els = {
   builderPanel: document.querySelector("#builder-panel"),
   analyzerPanel: document.querySelector("#analyzer-panel"),
   builderAlert: document.querySelector("#builder-alert"),
+  progressFill: document.querySelector("#progress-fill"),
+  studioLayout: document.querySelector("#studio-layout"),
+  sidePreviewCard: document.querySelector("#side-preview-card"),
+  sideResumePreview: document.querySelector("#side-resume-preview"),
+  quickPreviewBtn: document.querySelector("#quick-preview-btn"),
   stepButtons: document.querySelectorAll(".step-btn"),
   stepPanes: {
     1: document.querySelector("#step-1"),
@@ -149,12 +162,53 @@ const els = {
   history: document.querySelector("#history"),
 };
 
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.dataset.theme = isDark ? "dark" : "light";
+  const moon = document.querySelector(".theme-icon-moon");
+  const sun = document.querySelector(".theme-icon-sun");
+  if (moon && sun) {
+    moon.classList.toggle("hidden", isDark);
+    sun.classList.toggle("hidden", !isDark);
+  }
+  els.themeToggle?.setAttribute("aria-pressed", String(isDark));
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function initTheme() {
+  let saved = null;
+  try {
+    saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    saved = null;
+  }
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  applyTheme(saved || (prefersDark ? "dark" : "light"));
+}
+
+function toggleTheme() {
+  const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  applyTheme(current === "dark" ? "light" : "dark");
+}
+
+function closeMobileMenu() {
+  els.mobileMenu?.classList.add("hidden");
+  els.menuToggle?.setAttribute("aria-expanded", "false");
+}
+
 function persistDraft() {
+  const label = "Draft saved locally";
   try {
     window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(state));
-    els.autosaveStatus.textContent = "Draft saved locally";
+    els.autosaveStatus.textContent = label;
+    if (els.mobileAutosave) els.mobileAutosave.textContent = label;
   } catch {
     els.autosaveStatus.textContent = "Local storage unavailable";
+    if (els.mobileAutosave) els.mobileAutosave.textContent = "Local storage unavailable";
   }
 }
 
@@ -176,6 +230,10 @@ function switchMode(mode) {
   els.tabAnalyzer.classList.toggle("is-active", !isBuilder);
   els.tabBuilder.setAttribute("aria-pressed", String(isBuilder));
   els.tabAnalyzer.setAttribute("aria-pressed", String(!isBuilder));
+  document.querySelectorAll(".nav-link").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.navMode === mode);
+  });
+  closeMobileMenu();
 }
 
 function splitLines(text) {
@@ -230,12 +288,18 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 40),
-    experience: tailored && Array.isArray(tailored.tailored_experience) && tailored.tailored_experience.length === rawExperience.length
-      ? tailored.tailored_experience
-      : rawExperience,
-    projects: tailored && Array.isArray(tailored.tailored_projects) && tailored.tailored_projects.length === rawProjects.length
-      ? tailored.tailored_projects
-      : rawProjects,
+    experience:
+      tailored &&
+      Array.isArray(tailored.tailored_experience) &&
+      tailored.tailored_experience.length === rawExperience.length
+        ? tailored.tailored_experience
+        : rawExperience,
+    projects:
+      tailored &&
+      Array.isArray(tailored.tailored_projects) &&
+      tailored.tailored_projects.length === rawProjects.length
+        ? tailored.tailored_projects
+        : rawProjects,
     education,
     template: state.template || "classic",
   };
@@ -281,6 +345,14 @@ function goToStep(targetStep) {
   state.step = stepNum;
   persistDraft();
 
+  if (els.progressFill) {
+    els.progressFill.style.width = `${stepNum * 25}%`;
+  }
+
+  const showAside = stepNum === 1 || stepNum === 2;
+  els.studioLayout?.classList.toggle("has-sidebar", showAside);
+  els.sidePreviewCard?.classList.toggle("is-visible", showAside);
+
   Object.entries(els.stepPanes).forEach(([key, pane]) => {
     pane.classList.toggle("hidden", Number(key) !== stepNum);
   });
@@ -294,9 +366,7 @@ function goToStep(targetStep) {
     }
   });
 
-  if (stepNum === 3 || stepNum === 4) {
-    renderPreview();
-  }
+  renderPreview();
 }
 
 function renderRepeaters() {
@@ -401,6 +471,7 @@ function hydrateBuilderInputs() {
   renderRepeaters();
   renderTailorInsights();
   updateTemplateButtons();
+  renderPreview();
 }
 
 function renderTailorInsights() {
@@ -446,10 +517,7 @@ function updateTemplateButtons() {
   });
 }
 
-function renderPreview() {
-  const profile = buildProfilePayload({ useTailoredCopy: true });
-  els.resumePreview.className = `resume-sheet template-${profile.template}`;
-
+function buildResumeMarkup(profile) {
   const contacts = [profile.email, profile.phone, profile.location, ...profile.links]
     .filter(Boolean)
     .map(escapeHtml)
@@ -516,7 +584,7 @@ function renderPreview() {
       </section>`
     : "";
 
-  els.resumePreview.innerHTML = `
+  return `
     <h2 class="resume-name">${escapeHtml(profile.full_name || "Your Name")}</h2>
     ${profile.headline ? `<p class="resume-headline">${escapeHtml(profile.headline)}</p>` : ""}
     ${contacts ? `<p class="resume-contact">${contacts}</p>` : ""}
@@ -527,6 +595,33 @@ function renderPreview() {
     ${educationHtml}
   `;
 }
+
+function renderPreview() {
+  const profile = buildProfilePayload({ useTailoredCopy: true });
+  const markup = buildResumeMarkup(profile);
+  els.resumePreview.className = `resume-sheet template-${profile.template}`;
+  els.resumePreview.innerHTML = markup;
+  if (els.sideResumePreview) {
+    els.sideResumePreview.className = `resume-sheet resume-mini template-${profile.template}`;
+    els.sideResumePreview.innerHTML = markup;
+  }
+}
+
+// Theme & Navigation listeners
+initTheme();
+els.themeToggle?.addEventListener("click", toggleTheme);
+els.mobileThemeToggle?.addEventListener("click", () => {
+  toggleTheme();
+  closeMobileMenu();
+});
+els.menuToggle?.addEventListener("click", () => {
+  const expanded = els.menuToggle.getAttribute("aria-expanded") === "true";
+  els.menuToggle.setAttribute("aria-expanded", String(!expanded));
+  els.mobileMenu?.classList.toggle("hidden", expanded);
+});
+els.navLinks.forEach((btn) => {
+  btn.addEventListener("click", () => switchMode(btn.dataset.navMode));
+});
 
 // Builder input listeners
 [
@@ -542,6 +637,7 @@ function renderPreview() {
   el.addEventListener("input", () => {
     state[key] = el.value;
     persistDraft();
+    renderPreview();
   });
 });
 
@@ -561,6 +657,7 @@ document.addEventListener("input", (event) => {
   if (state[group][index]) {
     state[group][index][field] = target.value;
     persistDraft();
+    renderPreview();
   }
 });
 
@@ -572,14 +669,17 @@ document.addEventListener("click", (event) => {
     state.experience.splice(idx, 1);
     renderRepeaters();
     persistDraft();
+    renderPreview();
   } else if (btn.classList.contains("remove-proj") && state.projects.length > 1) {
     state.projects.splice(idx, 1);
     renderRepeaters();
     persistDraft();
+    renderPreview();
   } else if (btn.classList.contains("remove-edu") && state.education.length > 1) {
     state.education.splice(idx, 1);
     renderRepeaters();
     persistDraft();
+    renderPreview();
   }
 });
 
@@ -717,6 +817,7 @@ els.stepButtons.forEach((btn) => {
   btn.addEventListener("click", () => goToStep(btn.dataset.step));
 });
 
+els.quickPreviewBtn?.addEventListener("click", () => goToStep(3));
 els.step1Next.addEventListener("click", () => goToStep(2));
 els.step2Prev.addEventListener("click", () => goToStep(1));
 els.step2Skip.addEventListener("click", () => {
@@ -846,13 +947,21 @@ function renderChipList(values) {
 }
 
 function renderAnalysisResult(payload) {
+  const score = Math.max(0, Math.min(100, Number(payload.match_score) || 0));
   els.result.innerHTML = `
-    <h2>${escapeHtml(payload.match_score)}% match</h2>
-    <p class="field-hint"><strong>AI source:</strong> ${escapeHtml(payload.ai_provider)} &middot; File: ${escapeHtml(payload.resume_filename)}</p>
-    <div class="chip-row">
-      <span class="chip">Semantic ${escapeHtml(payload.semantic_similarity)}</span>
-      <span class="chip">Skill ${escapeHtml(payload.score_breakdown?.skill_match)}</span>
-      <span class="chip">Experience ${escapeHtml(payload.score_breakdown?.experience_relevance)}</span>
+    <div class="score-summary">
+      <div class="score-ring" style="--score: ${score};" aria-hidden="true">
+        <span>${escapeHtml(score)}%</span>
+      </div>
+      <div>
+        <h2>${escapeHtml(score)}% Match</h2>
+        <p class="field-hint"><strong>AI source:</strong> ${escapeHtml(payload.ai_provider)} &middot; File: ${escapeHtml(payload.resume_filename)}</p>
+        <div class="chip-row" style="margin-bottom: 0;">
+          <span class="chip">Semantic ${escapeHtml(payload.semantic_similarity)}</span>
+          <span class="chip">Skill ${escapeHtml(payload.score_breakdown?.skill_match)}</span>
+          <span class="chip">Experience ${escapeHtml(payload.score_breakdown?.experience_relevance)}</span>
+        </div>
+      </div>
     </div>
     <h3>AI Fit Summary</h3>
     <p>${escapeHtml(payload.ai_summary)}</p>
@@ -958,9 +1067,17 @@ async function checkApi() {
     if (!response.ok) throw new Error("offline");
     els.apiStatus.textContent = "API Online";
     els.apiStatus.className = "status-badge is-online";
+    if (els.mobileStatus) {
+      els.mobileStatus.textContent = "API Online";
+      els.mobileStatus.className = "status-badge is-online";
+    }
   } catch {
     els.apiStatus.textContent = "API Offline";
     els.apiStatus.className = "status-badge is-offline";
+    if (els.mobileStatus) {
+      els.mobileStatus.textContent = "API Offline";
+      els.mobileStatus.className = "status-badge is-offline";
+    }
   }
 }
 

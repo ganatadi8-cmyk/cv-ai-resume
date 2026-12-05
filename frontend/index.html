@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CV AI Studio – ATS Resume Builder &amp; Job-Tailored PDF Export</title>
+    <title>GD AI Studio – ATS Resume Builder &amp; Job-Tailored PDF Export</title>
     <meta
       name="description"
       content="Build a clean, single-column ATS resume tailored to any job description without fabricated claims. Preview 3 templates live and export a text-selectable PDF."
     />
     <link rel="canonical" href="https://cv-ai-resume-roan.vercel.app/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="CV AI Studio – ATS Resume Builder &amp; Job-Tailored PDF Export" />
+    <meta property="og:title" content="GD AI Studio – ATS Resume Builder &amp; Job-Tailored PDF Export" />
     <meta
       property="og:description"
       content="Tailor your real experience to any job description with strong action verbs, preview 3 ATS templates live, and download a text-selectable PDF."
@@ -18,7 +18,7 @@
     <meta property="og:url" content="https://cv-ai-resume-roan.vercel.app/" />
     <meta property="og:image" content="https://cv-ai-resume-roan.vercel.app/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="CV AI Studio – ATS Resume Builder &amp; Job-Tailored PDF Export" />
+    <meta name="twitter:title" content="GD AI Studio – ATS Resume Builder &amp; Job-Tailored PDF Export" />
     <meta
       name="twitter:description"
       content="Tailor your real experience to any job description without fake claims and export an ATS-friendly PDF."
@@ -34,32 +34,88 @@
 
     <header class="site-header">
       <div class="container header-inner">
-        <a href="/" class="brand" aria-label="CV AI Studio home">
-          <span class="brand-mark" aria-hidden="true">CV</span>
-          <span>CV AI Studio</span>
+        <a href="/" class="brand" aria-label="GD AI Studio home">
+          <span class="brand-mark" aria-hidden="true">GD</span>
+          <span class="brand-text">
+            <strong>GD AI Studio</strong>
+            <small>ATS Resume Builder</small>
+          </span>
         </a>
-        <div class="header-meta">
+
+        <div class="header-desktop-nav">
+          <nav class="header-links" aria-label="Primary navigation">
+            <button type="button" class="nav-link" data-nav-mode="builder">Builder</button>
+            <button type="button" class="nav-link" data-nav-mode="analyzer">PDF Analyzer</button>
+          </nav>
           <span id="autosave-status" class="pill-note" aria-live="polite">Autosave ready</span>
           <span id="status" class="status-badge" role="status" aria-live="polite">Checking API...</span>
+          <button
+            type="button"
+            id="theme-toggle"
+            class="icon-btn"
+            aria-label="Toggle dark mode"
+            aria-pressed="false"
+            title="Switch light/dark theme"
+          >
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg class="theme-icon-sun hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="5" />
+              <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+            </svg>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          id="menu-toggle"
+          class="icon-btn mobile-menu-btn"
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+          aria-controls="mobile-menu"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="mobile-menu" class="mobile-drawer hidden" aria-label="Mobile menu">
+        <div class="container mobile-drawer-inner">
+          <button type="button" class="btn btn-secondary" data-nav-mode="builder">1. Tailored Resume Builder</button>
+          <button type="button" class="btn btn-secondary" data-nav-mode="analyzer">2. PDF Analyzer &amp; Coach</button>
+          <button type="button" id="mobile-theme-toggle" class="btn btn-ghost">Switch Light / Dark Theme</button>
+          <div class="mobile-status-row">
+            <span id="mobile-autosave" class="pill-note">Autosave ready</span>
+            <span id="mobile-status" class="status-badge">Checking API...</span>
+          </div>
         </div>
       </div>
     </header>
 
     <main id="main-content" class="container">
       <section class="hero card" aria-labelledby="hero-title">
-        <p class="eyebrow">ATS Resume Builder &amp; Interview Coach</p>
-        <h1 id="hero-title">Build a job-tailored, ATS-ready resume from your real experience.</h1>
-        <p class="hero-subtitle">
-          Edit your details, align wording naturally to a target job description without fabricated skills, preview 3 single-column templates, and export a text-selectable PDF.
-        </p>
-        <div class="hero-actions">
-          <button type="button" id="cta-start-builder" class="btn btn-primary">
-            Start Building Resume
-          </button>
-          <button type="button" id="cta-switch-analyzer" class="btn btn-secondary">
-            Analyze Existing PDF + Interview Coach
-          </button>
+        <div class="hero-content">
+          <span class="hero-badge">GD AI Studio &bull; Strict Zero-Fabrication</span>
+          <h1 id="hero-title">Build a job-tailored, ATS-ready resume from your real experience.</h1>
+          <p class="hero-subtitle">
+            Align wording naturally to any job description without fake claims, preview 3 single-column templates live, and export a text-selectable PDF.
+          </p>
+          <div class="hero-actions">
+            <button type="button" id="cta-start-builder" class="btn btn-primary">
+              Start Building Resume
+            </button>
+            <button type="button" id="cta-switch-analyzer" class="btn btn-secondary">
+              Analyze Existing PDF + Coach
+            </button>
+          </div>
         </div>
+        <ul class="hero-highlights" aria-label="Key capabilities">
+          <li><strong>Truth-First AI</strong><span>Action verbs &amp; real impact only</span></li>
+          <li><strong>3 ATS Templates</strong><span>Classic, Modern &amp; Compact</span></li>
+          <li><strong>Vector PDF</strong><span>Single-column selectable text</span></li>
+        </ul>
       </section>
 
       <nav class="mode-tabs" aria-label="Workspace mode">
@@ -70,7 +126,7 @@
           aria-controls="builder-panel"
           aria-pressed="true"
         >
-          1. Tailored Resume Builder
+          Tailored Resume Builder
         </button>
         <button
           type="button"
@@ -79,296 +135,329 @@
           aria-controls="analyzer-panel"
           aria-pressed="false"
         >
-          2. PDF Analyzer &amp; Interview Coach
+          PDF Analyzer &amp; Interview Coach
         </button>
       </nav>
 
       <section id="builder-panel" aria-label="Step-by-step resume builder">
-        <ol class="stepper" aria-label="Resume builder steps">
-          <li>
-            <button type="button" class="step-btn is-active" data-step="1" aria-current="step">
-              <span>1</span> Details
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="2">
-              <span>2</span> Job Description
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="3">
-              <span>3</span> Preview
-            </button>
-          </li>
-          <li>
-            <button type="button" class="step-btn" data-step="4">
-              <span>4</span> Download
-            </button>
-          </li>
-        </ol>
+        <div class="stepper-wrap card">
+          <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill" style="width: 25%"></div>
+          </div>
+          <ol class="stepper" aria-label="Resume builder steps">
+            <li>
+              <button type="button" class="step-btn is-active" data-step="1" aria-current="step">
+                <span>1</span> Details
+              </button>
+            </li>
+            <li>
+              <button type="button" class="step-btn" data-step="2">
+                <span>2</span> Job Description
+              </button>
+            </li>
+            <li>
+              <button type="button" class="step-btn" data-step="3">
+                <span>3</span> Preview
+              </button>
+            </li>
+            <li>
+              <button type="button" class="step-btn" data-step="4">
+                <span>4</span> Download
+              </button>
+            </li>
+          </ol>
+        </div>
 
         <div id="builder-alert" class="alert hidden" role="alert" aria-live="assertive"></div>
 
-        <!-- Step 1: User Details -->
-        <section id="step-1" class="card step-pane" aria-labelledby="step-1-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="step-1-heading">Step 1: Your Details</h2>
-              <p class="muted">Everything is saved automatically in your browser. Only facts you enter here can appear on your resume.</p>
-            </div>
-            <div class="toolbar-actions">
-              <button type="button" id="load-sample-btn" class="btn btn-ghost">Load Sample Profile</button>
-              <button type="button" id="reset-draft-btn" class="btn btn-ghost">Clear Draft</button>
-            </div>
-          </div>
+        <div id="studio-layout" class="studio-layout">
+          <div class="studio-main">
+            <!-- Step 1: User Details -->
+            <section id="step-1" class="card step-pane" aria-labelledby="step-1-heading">
+              <div class="section-head">
+                <div>
+                  <h2 id="step-1-heading">Step 1: Your Details</h2>
+                  <p class="muted">Saved locally in your browser automatically. Only facts entered here can appear on your resume.</p>
+                </div>
+                <div class="toolbar-actions">
+                  <button type="button" id="load-sample-btn" class="btn btn-ghost">Load Sample</button>
+                  <button type="button" id="reset-draft-btn" class="btn btn-ghost">Clear Draft</button>
+                </div>
+              </div>
 
-          <div class="import-box">
-            <label for="import-resume-file" class="import-label">
-              Optional: Import text from an existing TXT or text-based PDF resume
-            </label>
-            <div class="import-controls">
-              <input id="import-resume-file" type="file" accept=".txt,.pdf" />
-              <button type="button" id="import-resume-btn" class="btn btn-secondary">Import Text</button>
-            </div>
-            <p id="import-feedback" class="field-hint" aria-live="polite"></p>
-          </div>
+              <div class="import-box">
+                <label for="import-resume-file" class="import-label">
+                  Import text from an existing TXT or text-based PDF resume (optional)
+                </label>
+                <div class="import-controls">
+                  <input id="import-resume-file" type="file" accept=".txt,.pdf" />
+                  <button type="button" id="import-resume-btn" class="btn btn-secondary">Import Text</button>
+                </div>
+                <p id="import-feedback" class="field-hint" aria-live="polite"></p>
+              </div>
 
-          <div class="form-grid">
-            <div class="field">
-              <label for="full-name">Full Name <span class="required-mark" aria-hidden="true">*</span></label>
-              <input id="full-name" type="text" required maxlength="100" autocomplete="name" placeholder="Alex Student" aria-describedby="full-name-error" />
-              <p id="full-name-error" class="field-error" role="status"></p>
-            </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="full-name">Full Name <span class="required-mark" aria-hidden="true">*</span></label>
+                  <input id="full-name" type="text" required maxlength="100" autocomplete="name" placeholder="Alex Student" aria-describedby="full-name-error" />
+                  <p id="full-name-error" class="field-error" role="status"></p>
+                </div>
 
-            <div class="field">
-              <label for="headline">Target Role / Headline</label>
-              <input id="headline" type="text" maxlength="120" placeholder="Computer Science Senior | Backend Engineering" />
-            </div>
+                <div class="field">
+                  <label for="headline">Target Role / Headline</label>
+                  <input id="headline" type="text" maxlength="120" placeholder="Computer Science Senior | Backend Engineering" />
+                </div>
 
-            <div class="field">
-              <label for="email">Email</label>
-              <input id="email" type="email" maxlength="120" autocomplete="email" placeholder="alex@example.com" aria-describedby="email-error" />
-              <p id="email-error" class="field-error" role="status"></p>
-            </div>
+                <div class="field">
+                  <label for="email">Email</label>
+                  <input id="email" type="email" maxlength="120" autocomplete="email" placeholder="alex@example.com" aria-describedby="email-error" />
+                  <p id="email-error" class="field-error" role="status"></p>
+                </div>
 
-            <div class="field">
-              <label for="phone">Phone</label>
-              <input id="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+1 555-0140" />
-            </div>
+                <div class="field">
+                  <label for="phone">Phone</label>
+                  <input id="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+1 555-0140" />
+                </div>
 
-            <div class="field">
-              <label for="location">Location</label>
-              <input id="location" type="text" maxlength="100" placeholder="Hyderabad, India (Open to Remote)" />
-            </div>
+                <div class="field">
+                  <label for="location">Location</label>
+                  <input id="location" type="text" maxlength="100" placeholder="Hyderabad, India (Open to Remote)" />
+                </div>
 
-            <div class="field">
-              <label for="links">Links (comma-separated)</label>
-              <input id="links" type="text" maxlength="300" placeholder="github.com/alex, linkedin.com/in/alex" />
-            </div>
-          </div>
+                <div class="field">
+                  <label for="links">Links (comma-separated)</label>
+                  <input id="links" type="text" maxlength="300" placeholder="github.com/alex, linkedin.com/in/alex" />
+                </div>
+              </div>
 
-          <div class="field">
-            <label for="summary">Professional Summary</label>
-            <textarea
-              id="summary"
-              rows="3"
-              maxlength="1500"
-              placeholder="Briefly state your degree or role focus, key technical strengths, and proudest verified outcome."
-            ></textarea>
-          </div>
+              <div class="field">
+                <label for="summary">Professional Summary</label>
+                <textarea
+                  id="summary"
+                  rows="3"
+                  maxlength="1500"
+                  placeholder="Briefly state your degree or role focus, key technical strengths, and verified outcomes."
+                ></textarea>
+              </div>
 
-          <div class="field">
-            <label for="skills">Skills (comma-separated)</label>
-            <input
-              id="skills"
-              type="text"
-              maxlength="800"
-              placeholder="Python, FastAPI, PostgreSQL, SQL, Git, Docker, Unit Testing"
-            />
-          </div>
+              <div class="field">
+                <label for="skills">Skills (comma-separated)</label>
+                <input
+                  id="skills"
+                  type="text"
+                  maxlength="800"
+                  placeholder="Python, FastAPI, PostgreSQL, SQL, Git, Docker, Unit Testing"
+                />
+              </div>
 
-          <div class="repeater-block">
-            <div class="repeater-head">
-              <h3>Experience</h3>
-              <button type="button" id="add-experience-btn" class="btn btn-secondary btn-sm">+ Add Experience</button>
-            </div>
-            <div id="experience-list" class="repeater-list"></div>
-          </div>
+              <div class="repeater-block">
+                <div class="repeater-head">
+                  <h3>Experience</h3>
+                  <button type="button" id="add-experience-btn" class="btn btn-secondary btn-sm">+ Add Experience</button>
+                </div>
+                <div id="experience-list" class="repeater-list"></div>
+              </div>
 
-          <div class="repeater-block">
-            <div class="repeater-head">
-              <h3>Projects</h3>
-              <button type="button" id="add-project-btn" class="btn btn-secondary btn-sm">+ Add Project</button>
-            </div>
-            <div id="projects-list" class="repeater-list"></div>
-          </div>
+              <div class="repeater-block">
+                <div class="repeater-head">
+                  <h3>Projects</h3>
+                  <button type="button" id="add-project-btn" class="btn btn-secondary btn-sm">+ Add Project</button>
+                </div>
+                <div id="projects-list" class="repeater-list"></div>
+              </div>
 
-          <div class="repeater-block">
-            <div class="repeater-head">
-              <h3>Education</h3>
-              <button type="button" id="add-education-btn" class="btn btn-secondary btn-sm">+ Add Education</button>
-            </div>
-            <div id="education-list" class="repeater-list"></div>
-          </div>
+              <div class="repeater-block">
+                <div class="repeater-head">
+                  <h3>Education</h3>
+                  <button type="button" id="add-education-btn" class="btn btn-secondary btn-sm">+ Add Education</button>
+                </div>
+                <div id="education-list" class="repeater-list"></div>
+              </div>
 
-          <div class="step-footer">
-            <span></span>
-            <button type="button" id="step-1-next" class="btn btn-primary">Next: Job Description →</button>
-          </div>
-        </section>
+              <div class="step-footer">
+                <span></span>
+                <button type="button" id="step-1-next" class="btn btn-primary">Next: Job Description →</button>
+              </div>
+            </section>
 
-        <!-- Step 2: Job Description & AI Tailoring -->
-        <section id="step-2" class="card step-pane hidden" aria-labelledby="step-2-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="step-2-heading">Step 2: Tailor to Job Description</h2>
+            <!-- Step 2: Job Description & AI Tailoring -->
+            <section id="step-2" class="card step-pane hidden" aria-labelledby="step-2-heading">
+              <div class="section-head">
+                <div>
+                  <h2 id="step-2-heading">Step 2: Tailor to Job Description</h2>
+                  <p class="muted">
+                    Paste the role description below. AI rewrites only what you provided using strong action verbs and truthful keywords—never fabricating roles or skills.
+                  </p>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="builder-jd">Target Job Description <span class="required-mark" aria-hidden="true">*</span></label>
+                <textarea
+                  id="builder-jd"
+                  rows="10"
+                  maxlength="12000"
+                  placeholder="Paste the job responsibilities and required skills here..."
+                  aria-describedby="builder-jd-hint builder-jd-error"
+                ></textarea>
+                <div class="field-meta">
+                  <span id="builder-jd-hint" class="field-hint">Minimum 20 characters, maximum 12,000 characters.</span>
+                  <span id="builder-jd-count" class="field-hint">0 / 12,000</span>
+                </div>
+                <p id="builder-jd-error" class="field-error" role="status"></p>
+              </div>
+
+              <div id="tailor-insights" class="insights-box hidden" aria-live="polite"></div>
+
+              <div class="step-footer">
+                <button type="button" id="step-2-prev" class="btn btn-ghost">← Back to Details</button>
+                <div class="toolbar-actions">
+                  <button type="button" id="step-2-skip" class="btn btn-secondary">Skip AI &amp; Preview</button>
+                  <button type="button" id="tailor-btn" class="btn btn-primary">Tailor to Job Description</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Step 3: Live Preview & Templates -->
+            <section id="step-3" class="card step-pane hidden" aria-labelledby="step-3-heading">
+              <div class="section-head">
+                <div>
+                  <h2 id="step-3-heading">Step 3: Live ATS Preview &amp; Templates</h2>
+                  <p class="muted">Choose a single-column layout. The live paper preview matches your exported PDF.</p>
+                </div>
+                <div id="tailor-toggle-wrap" class="toolbar-actions hidden">
+                  <button type="button" id="toggle-tailored-btn" class="btn btn-ghost">Showing Tailored Copy (Switch to Original)</button>
+                </div>
+              </div>
+
+              <div class="template-picker" role="group" aria-label="Resume template selection">
+                <button type="button" class="template-card is-active" data-template="classic" aria-pressed="true">
+                  <span class="mini-doc mini-classic" aria-hidden="true"><i></i><b></b><s></s></span>
+                  <span class="template-meta">
+                    <strong>Classic ATS</strong>
+                    <span>Traditional serif &amp; hairline rules</span>
+                  </span>
+                </button>
+                <button type="button" class="template-card" data-template="modern" aria-pressed="false">
+                  <span class="mini-doc mini-modern" aria-hidden="true"><i></i><b></b><s></s></span>
+                  <span class="template-meta">
+                    <strong>Modern Minimal</strong>
+                    <span>Clean sans &amp; teal accent bar</span>
+                  </span>
+                </button>
+                <button type="button" class="template-card" data-template="compact" aria-pressed="false">
+                  <span class="mini-doc mini-compact" aria-hidden="true"><i></i><b></b><s></s></span>
+                  <span class="template-meta">
+                    <strong>Compact Technical</strong>
+                    <span>Dense 1-page engineering grid</span>
+                  </span>
+                </button>
+              </div>
+
+              <div class="preview-shell">
+                <article
+                  id="resume-preview"
+                  class="resume-sheet template-classic"
+                  aria-label="Live resume preview"
+                  aria-live="polite"
+                ></article>
+              </div>
+
+              <div class="step-footer">
+                <button type="button" id="step-3-prev" class="btn btn-ghost">← Back to Job Description</button>
+                <button type="button" id="step-3-next" class="btn btn-primary">Next: Download PDF →</button>
+              </div>
+            </section>
+
+            <!-- Step 4: Download -->
+            <section id="step-4" class="card step-pane hidden" aria-labelledby="step-4-heading">
+              <h2 id="step-4-heading">Step 4: Download ATS-Friendly PDF</h2>
               <p class="muted">
-                Paste the role description below. Our AI only rewrites what you provided using action verbs and natural keywords—never inventing jobs, degrees, or skills.
+                Your PDF uses a clean single-column reading order and selectable vector fonts so Applicant Tracking Systems parse every word reliably.
               </p>
+
+              <ul class="checklist" aria-label="ATS readiness checklist">
+                <li>Single-column structure with standard ATS headings</li>
+                <li>Text-selectable PDF matching your selected template</li>
+                <li>Original dates, companies, roles, and skills preserved accurately</li>
+              </ul>
+
+              <div class="download-actions">
+                <button type="button" id="download-pdf-btn" class="btn btn-primary">Download ATS PDF</button>
+                <button type="button" id="print-pdf-btn" class="btn btn-secondary">Print / Browser Save as PDF</button>
+              </div>
+              <p id="download-status" class="field-hint" role="status" aria-live="polite"></p>
+
+              <div class="step-footer">
+                <button type="button" id="step-4-prev" class="btn btn-ghost">← Back to Preview</button>
+                <button type="button" id="step-4-edit" class="btn btn-secondary">Edit Details</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- Sticky live mini preview on desktop during Steps 1 & 2 -->
+          <aside id="side-preview-card" class="studio-aside card" aria-label="Live draft preview">
+            <div class="aside-head">
+              <strong>Live Preview</strong>
+              <button type="button" id="quick-preview-btn" class="btn btn-ghost btn-sm">Full Preview →</button>
             </div>
-          </div>
-
-          <div class="field">
-            <label for="builder-jd">Target Job Description <span class="required-mark" aria-hidden="true">*</span></label>
-            <textarea
-              id="builder-jd"
-              rows="10"
-              maxlength="12000"
-              placeholder="Paste the job responsibilities and required skills here..."
-              aria-describedby="builder-jd-hint builder-jd-error"
-            ></textarea>
-            <div class="field-meta">
-              <span id="builder-jd-hint" class="field-hint">Minimum 20 characters, maximum 12,000 characters.</span>
-              <span id="builder-jd-count" class="field-hint">0 / 12,000</span>
+            <div class="aside-preview-wrap">
+              <div id="side-resume-preview" class="resume-sheet resume-mini template-classic"></div>
             </div>
-            <p id="builder-jd-error" class="field-error" role="status"></p>
-          </div>
-
-          <div id="tailor-insights" class="insights-box hidden" aria-live="polite"></div>
-
-          <div class="step-footer">
-            <button type="button" id="step-2-prev" class="btn btn-ghost">← Back to Details</button>
-            <div class="toolbar-actions">
-              <button type="button" id="step-2-skip" class="btn btn-secondary">Skip AI &amp; Preview</button>
-              <button type="button" id="tailor-btn" class="btn btn-primary">Tailor to Job Description</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Step 3: Live Preview & Templates -->
-        <section id="step-3" class="card step-pane hidden" aria-labelledby="step-3-heading">
-          <div class="section-head">
-            <div>
-              <h2 id="step-3-heading">Step 3: Live ATS Preview &amp; Templates</h2>
-              <p class="muted">Choose a single-column template. What you see below matches the exported PDF structure.</p>
-            </div>
-            <div id="tailor-toggle-wrap" class="toolbar-actions hidden">
-              <button type="button" id="toggle-tailored-btn" class="btn btn-ghost">Showing Tailored Copy (Switch to Original)</button>
-            </div>
-          </div>
-
-          <div class="template-picker" role="group" aria-label="Resume template selection">
-            <button type="button" class="template-card is-active" data-template="classic" aria-pressed="true">
-              <strong>Classic ATS</strong>
-              <span>Traditional serif, clean hairline dividers</span>
-            </button>
-            <button type="button" class="template-card" data-template="modern" aria-pressed="false">
-              <strong>Modern Minimal</strong>
-              <span>Clean sans-serif with subtle teal accents</span>
-            </button>
-            <button type="button" class="template-card" data-template="compact" aria-pressed="false">
-              <strong>Compact Technical</strong>
-              <span>Dense single-page technical typography</span>
-            </button>
-          </div>
-
-          <div class="preview-shell">
-            <article
-              id="resume-preview"
-              class="resume-sheet template-classic"
-              aria-label="Live resume preview"
-              aria-live="polite"
-            ></article>
-          </div>
-
-          <div class="step-footer">
-            <button type="button" id="step-3-prev" class="btn btn-ghost">← Back to Job Description</button>
-            <button type="button" id="step-3-next" class="btn btn-primary">Next: Download PDF →</button>
-          </div>
-        </section>
-
-        <!-- Step 4: Download -->
-        <section id="step-4" class="card step-pane hidden" aria-labelledby="step-4-heading">
-          <h2 id="step-4-heading">Step 4: Download ATS-Friendly PDF</h2>
-          <p class="muted">
-            Your PDF uses a single-column reading order and real vector text (not a flat screenshot) so Applicant Tracking Systems can select and parse every word cleanly.
-          </p>
-
-          <ul class="checklist" aria-label="ATS readiness checklist">
-            <li>Single-column layout with standard section headings</li>
-            <li>Text-selectable vector PDF generated directly from your selected template</li>
-            <li>Factual roles, dates, skills, and education preserved</li>
-          </ul>
-
-          <div class="download-actions">
-            <button type="button" id="download-pdf-btn" class="btn btn-primary">Download ATS PDF</button>
-            <button type="button" id="print-pdf-btn" class="btn btn-secondary">Print / Browser Save as PDF</button>
-          </div>
-          <p id="download-status" class="field-hint" role="status" aria-live="polite"></p>
-
-          <div class="step-footer">
-            <button type="button" id="step-4-prev" class="btn btn-ghost">← Back to Preview</button>
-            <button type="button" id="step-4-edit" class="btn btn-secondary">Edit Details</button>
-          </div>
-        </section>
+          </aside>
+        </div>
       </section>
 
       <!-- Existing Resume Analyzer & Interview Coach -->
       <section id="analyzer-panel" class="hidden" aria-label="PDF Analyzer and Interview Coach">
-        <form id="form" class="card" novalidate>
-          <h2>Analyze an Uploaded Resume &amp; Generate Interview Kit</h2>
-          <p class="muted">Upload your PDF or TXT resume and target job description to get deterministic scoring, gaps, interview questions, and a 7-day prep plan.</p>
+        <div class="analyzer-grid">
+          <div class="analyzer-main">
+            <form id="form" class="card" novalidate>
+              <h2>Analyze an Uploaded Resume &amp; Interview Kit</h2>
+              <p class="muted">Upload your PDF or TXT resume and target job description to get fit scoring, skill gaps, interview questions, and a 7-day prep plan.</p>
 
-          <div class="field">
-            <label for="analyzer-file">Resume file (.pdf or .txt, max 5 MB)</label>
-            <input id="analyzer-file" name="resume" type="file" accept=".txt,.pdf" required aria-describedby="analyzer-error" />
+              <div class="field">
+                <label for="analyzer-file">Resume file (.pdf or .txt, max 5 MB)</label>
+                <input id="analyzer-file" name="resume" type="file" accept=".txt,.pdf" required aria-describedby="analyzer-error" />
+              </div>
+
+              <div class="field">
+                <label for="analyzer-jd">Job description</label>
+                <textarea
+                  id="analyzer-jd"
+                  name="job_description"
+                  rows="8"
+                  maxlength="12000"
+                  required
+                  placeholder="Paste the job description to score fit and prepare interview answers..."
+                  aria-describedby="analyzer-error"
+                ></textarea>
+              </div>
+
+              <p id="analyzer-error" class="field-error" role="alert" aria-live="polite"></p>
+              <button type="submit" id="analyzer-submit-btn" class="btn btn-primary">Analyze With AI</button>
+            </form>
+
+            <section id="result" class="card" aria-live="polite">
+              <p class="muted">Upload a resume and job description to generate your fit score and interview kit.</p>
+            </section>
           </div>
 
-          <div class="field">
-            <label for="analyzer-jd">Job description</label>
-            <textarea
-              id="analyzer-jd"
-              name="job_description"
-              rows="8"
-              maxlength="12000"
-              required
-              placeholder="Paste the job description to score fit and prepare interview answers..."
-              aria-describedby="analyzer-error"
-            ></textarea>
-          </div>
-
-          <p id="analyzer-error" class="field-error" role="alert" aria-live="polite"></p>
-          <button type="submit" id="analyzer-submit-btn" class="btn btn-primary">Analyze With AI</button>
-        </form>
-
-        <section id="result" class="card" aria-live="polite">
-          <p class="muted">Upload a resume and job description above to view your fit score and interview prep kit.</p>
-        </section>
-
-        <section class="card" aria-labelledby="history-heading">
-          <div class="section-head">
-            <h2 id="history-heading">Analysis History</h2>
-            <span class="field-hint">Private to this browser</span>
-          </div>
-          <div id="history" aria-live="polite"></div>
-        </section>
+          <aside class="card analyzer-history" aria-labelledby="history-heading">
+            <div class="section-head">
+              <h2 id="history-heading">History</h2>
+              <span class="field-hint">Private to browser</span>
+            </div>
+            <div id="history" aria-live="polite"></div>
+          </aside>
+        </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="container">
         <p class="privacy-note">
-          <strong>Privacy Notice:</strong> Your resume builder draft autosaves locally in your browser via <code>localStorage</code>. AI tailoring and analysis requests run strictly on our backend server (API keys are never sent to the browser), and saved analyzer history is isolated per browser session ID.
+          <strong>Privacy Notice:</strong> Your resume builder draft autosaves locally in your browser via <code>localStorage</code>. AI tailoring and analysis run strictly server-side (API keys are never sent to the browser), and saved analyzer history stays private to your browser session ID.
         </p>
       </div>
     </footer>
