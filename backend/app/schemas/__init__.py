@@ -6,8 +6,14 @@ from app.schemas.analysis import (
 )
 from app.schemas.ai import (
     AICoachOutput,
+    ATSScoreSummary,
+    ImproveRequest,
+    ImproveResponse,
     InterviewQuestion,
+    LLMImproveOutput,
+    ResumeChangeItem,
     ResumeProfileInput,
+    StructuredResumeData,
     TailoredResumeAIOutput,
     TailorRequest,
     TailorResponse,
@@ -15,11 +21,18 @@ from app.schemas.ai import (
 
 __all__ = [
     "AnalysisResponse",
+    "AnalysisSummary",
     "InterviewKitResponse",
     "ScoreBreakdown",
     "AICoachOutput",
+    "ATSScoreSummary",
+    "ImproveRequest",
+    "ImproveResponse",
     "InterviewQuestion",
+    "LLMImproveOutput",
+    "ResumeChangeItem",
     "ResumeProfileInput",
+    "StructuredResumeData",
     "TailoredResumeAIOutput",
     "TailorRequest",
     "TailorResponse",

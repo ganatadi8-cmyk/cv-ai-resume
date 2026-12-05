@@ -321,40 +321,54 @@
               </div>
             </section>
 
-            <!-- Step 2: Job Description & AI Tailoring -->
+            <!-- Step 2: Job Description & AI Improvement -->
             <section id="step-2" class="card step-pane hidden" aria-labelledby="step-2-heading">
               <div class="section-head">
                 <div>
-                  <h2 id="step-2-heading">Step 2: Tailor to Job Description</h2>
+                  <h2 id="step-2-heading">Step 2: AI Improve &amp; Job Description Review</h2>
                   <p class="muted">
-                    Paste the role description below. AI rewrites only what you provided using strong action verbs and truthful keywords—never fabricating roles or skills.
+                    Run AI editor with or without a target job description. Every change preserves your dates, numbers, roles, and skills—and you can accept or reject each edit side-by-side.
                   </p>
                 </div>
               </div>
 
               <div class="field">
-                <label for="builder-jd">Target Job Description <span class="required-mark" aria-hidden="true">*</span></label>
+                <label for="builder-jd">Target Job Description (optional for general review)</label>
                 <textarea
                   id="builder-jd"
-                  rows="10"
+                  rows="8"
                   maxlength="12000"
-                  placeholder="Paste the job responsibilities and required skills here..."
+                  placeholder="Optional: paste target job responsibilities and required skills..."
                   aria-describedby="builder-jd-hint builder-jd-error"
                 ></textarea>
                 <div class="field-meta">
-                  <span id="builder-jd-hint" class="field-hint">Minimum 20 characters, maximum 12,000 characters.</span>
+                  <span id="builder-jd-hint" class="field-hint">Optional; up to 12,000 characters.</span>
                   <span id="builder-jd-count" class="field-hint">0 / 12,000</span>
                 </div>
                 <p id="builder-jd-error" class="field-error" role="status"></p>
               </div>
 
+              <div id="improve-conflicts" class="conflicts-banner hidden" role="alert" aria-live="assertive"></div>
               <div id="tailor-insights" class="insights-box hidden" aria-live="polite"></div>
+              <div id="diff-review-panel" class="diff-review-panel hidden" aria-live="polite">
+                <div class="section-head" style="margin-bottom: 10px;">
+                  <div>
+                    <h3>Review AI Edits (Side-by-Side)</h3>
+                    <p class="field-hint">Accept or reject individual rewrites. Your Live Preview updates immediately.</p>
+                  </div>
+                  <div class="toolbar-actions">
+                    <button type="button" id="accept-all-btn" class="btn btn-secondary btn-sm">Accept All</button>
+                    <button type="button" id="reject-all-btn" class="btn btn-ghost btn-sm">Reject All</button>
+                  </div>
+                </div>
+                <div id="changes-diff-list" class="diff-list"></div>
+              </div>
 
               <div class="step-footer">
                 <button type="button" id="step-2-prev" class="btn btn-ghost">← Back to Details</button>
                 <div class="toolbar-actions">
                   <button type="button" id="step-2-skip" class="btn btn-secondary">Skip AI &amp; Preview</button>
-                  <button type="button" id="tailor-btn" class="btn btn-primary">Tailor to Job Description</button>
+                  <button type="button" id="tailor-btn" class="btn btn-primary">Improve &amp; Tailor with AI</button>
                 </div>
               </div>
             </section>
@@ -425,7 +439,8 @@
 
               <div class="download-actions">
                 <button type="button" id="download-pdf-btn" class="btn btn-primary">Download ATS PDF</button>
-                <button type="button" id="print-pdf-btn" class="btn btn-secondary">Print / Browser Save as PDF</button>
+                <button type="button" id="download-docx-btn" class="btn btn-secondary">Download ATS DOCX</button>
+                <button type="button" id="print-pdf-btn" class="btn btn-ghost">Print / Browser Save as PDF</button>
               </div>
               <p id="download-status" class="field-hint" role="status" aria-live="polite"></p>
 

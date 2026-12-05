@@ -3,7 +3,7 @@ import os
 import re
 import time
 from textwrap import shorten
-from typing import TypeVar
+from typing import Any, TypeVar
 from urllib.parse import quote
 
 import httpx
@@ -13,10 +13,18 @@ from app.core.config import get_settings
 from app.core.logging import logger
 from app.schemas.ai import (
     AICoachOutput,
+    LLMImproveOutput,
+    ResumeChangeItem,
     ResumeProfileInput,
+    StructuredResumeData,
     TailoredExperience,
     TailoredProject,
     TailoredResumeAIOutput,
+)
+from app.services.resume_validator import (
+    detect_inflated_verbs,
+    validate_improved_resume,
+    validate_parsed_resume,
 )
 from app.services.skill_extractor import SkillComparison
 
@@ -30,6 +38,17 @@ DEFAULT_GEMINI_MODELS = (
     "gemini-2.5-flash",
 )
 TRANSIENT_GEMINI_STATUSES = {404, 429, 500, 502, 503, 504}
+RETRYABLE_BACKOFF_STATUSES = {429, 500, 502, 503, 504}
+
+PARSE_SYSTEM_PROMPT = (
+    "Extract exactly what is in the resume. Do not add, infer, or rewrite. "
+    "Use null for missing fields."
+)
+
+IMPROVE_SYSTEM_PROMPT = (
+    "You are a careful resume editor. You only rewrite existing content. "
+    "Never add, remove, or exaggerate facts. Every change needs a reason."
+)
 
 SYSTEM_PROMPT = (
     "You are an expert career coach for college students. "
@@ -69,7 +88,7 @@ class AICoachGenerationError(RuntimeError):
 
 
 class AICoachService:
-    """Generate coaching feedback and strictly grounded tailored resumes via Gemini or OpenAI."""
+    """Generate coaching feedback, LLM parsing, and strictly validated resume improvements."""
 
     def __init__(self) -> None:
         self.settings = get_settings()
@@ -86,10 +105,15 @@ class AICoachService:
     def _openai_key() -> str:
         return os.getenv("OPENAI_API_KEY", "").strip()
 
+    def has_provider_configured(self) -> bool:
+        settings = get_settings()
+        return bool(self._gemini_key() or (settings.enable_openai and self._openai_key()))
+
     def _require_provider(self) -> tuple[bool, str]:
+        settings = get_settings()
         gemini_key = self._gemini_key()
         openai_key = self._openai_key()
-        if not self.settings.enable_openai and not gemini_key:
+        if not settings.enable_openai and not gemini_key:
             raise AICoachConfigurationError("ENABLE_OPENAI must be true for Phase 6.")
         if not gemini_key and not openai_key:
             raise AICoachConfigurationError(
@@ -97,6 +121,14 @@ class AICoachService:
             )
         use_gemini = bool(gemini_key)
         return use_gemini, ("Gemini" if use_gemini else "OpenAI")
+
+    def active_model_name(self, task: str) -> str:
+        settings = get_settings()
+        if self._gemini_key():
+            if task == "parse":
+                return os.getenv("GEMINI_MODEL", "").strip() or settings.parse_model
+            return os.getenv("GEMINI_MODEL", "").strip() or settings.improve_model
+        return settings.openai_parse_model if task == "parse" else settings.openai_improve_model
 
     def generate(
         self,
@@ -107,6 +139,7 @@ class AICoachService:
     ) -> AICoachOutput:
         use_gemini, provider_label = self._require_provider()
         prompt = self._build_prompt(resume_text, job_description, skills, score_breakdown)
+        settings = get_settings()
 
         try:
             output = self._run_structured(
@@ -114,6 +147,8 @@ class AICoachService:
                 system_prompt=SYSTEM_PROMPT,
                 user_prompt=prompt + self._coach_json_suffix(),
                 schema=AICoachOutput,
+                temperature=0.35,
+                preferred_model=settings.improve_model if use_gemini else settings.openai_model,
             )
             issues = self._quality_issues(output)
             if issues:
@@ -125,6 +160,8 @@ class AICoachService:
                     system_prompt=SYSTEM_PROMPT,
                     user_prompt=retry_prompt + self._coach_json_suffix(),
                     schema=AICoachOutput,
+                    temperature=0.25,
+                    preferred_model=settings.improve_model if use_gemini else settings.openai_model,
                 )
                 if self._quality_issues(output):
                     raise AICoachGenerationError(
@@ -143,6 +180,7 @@ class AICoachService:
     ) -> tuple[TailoredResumeAIOutput, str]:
         use_gemini, provider_label = self._require_provider()
         user_prompt = self._build_tailor_prompt(profile, job_description, skills)
+        settings = get_settings()
 
         try:
             output = self._run_structured(
@@ -150,6 +188,8 @@ class AICoachService:
                 system_prompt=STRICT_TAILOR_SYSTEM_PROMPT,
                 user_prompt=user_prompt + self._tailor_json_suffix(),
                 schema=TailoredResumeAIOutput,
+                temperature=0.25,
+                preferred_model=settings.improve_model if use_gemini else settings.openai_improve_model,
             )
             issues = self._tailor_quality_issues(output)
             if issues:
@@ -161,12 +201,222 @@ class AICoachService:
                     + "; ".join(issues)
                     + self._tailor_json_suffix(),
                     schema=TailoredResumeAIOutput,
+                    temperature=0.1,
+                    preferred_model=settings.improve_model if use_gemini else settings.openai_improve_model,
                 )
             reconciled = self._reconcile_facts(profile, output, skills)
             provider = getattr(output, "_provider_used", "gemini" if use_gemini else "openai")
             return reconciled, provider
         except Exception as exc:
             self._handle_exception(exc, provider_label)
+
+    def parse_resume_with_llm(
+        self,
+        raw_text: str,
+        baseline: dict[str, Any],
+    ) -> tuple[dict[str, Any], str, bool, list[str]]:
+        """Parse extracted resume text with temperature=0 and programmatic validation + 1 retry + fallback."""
+        use_gemini, provider_label = self._require_provider()
+        settings = get_settings()
+        preferred = settings.parse_model if use_gemini else settings.openai_parse_model
+
+        base_prompt = (
+            "Extract all structured data from the following resume text without rewriting or adding anything.\n"
+            "Preserve exact wording for summary, bullets, skills, categories, institutions, dates, scores, "
+            "credential IDs, certifications, hobbies, interests, links, and any extra headings in additional_sections.\n\n"
+            "Resume text:\n"
+            f"{raw_text}\n"
+            + self._parse_json_suffix()
+        )
+
+        validation_errors: list[str] = []
+        for attempt in range(2):
+            prompt = base_prompt
+            if attempt == 1 and validation_errors:
+                prompt += (
+                    "\nPrevious output failed validation. Fix these exact issues:\n- "
+                    + "\n- ".join(validation_errors)
+                )
+            try:
+                parsed_model = self._run_structured(
+                    use_gemini=use_gemini,
+                    system_prompt=PARSE_SYSTEM_PROMPT,
+                    user_prompt=prompt,
+                    schema=StructuredResumeData,
+                    temperature=0.0,
+                    preferred_model=preferred,
+                )
+                parsed_dict = parsed_model.model_dump()
+                validation_errors = validate_parsed_resume(parsed_dict, baseline, raw_text)
+                if not validation_errors:
+                    merged = {
+                        **baseline,
+                        **parsed_dict,
+                        "section_order": baseline.get("section_order", []),
+                        "validation": {
+                            "removed_skills": [],
+                            "unmapped_lines_count": (baseline.get("validation") or {}).get("unmapped_lines_count", 0),
+                        },
+                        "raw_text": raw_text,
+                    }
+                    provider = getattr(parsed_model, "_provider_used", provider_label.lower())
+                    return merged, provider, False, []
+                logger.warning("LLM parse validation attempt=%s failed count=%s", attempt + 1, len(validation_errors))
+            except Exception as exc:
+                logger.warning("LLM parse attempt=%s error=%s", attempt + 1, type(exc).__name__)
+                validation_errors = [str(exc)]
+
+        return baseline, "deterministic-fallback", True, validation_errors
+
+    def improve_resume_with_llm(
+        self,
+        original: dict[str, Any],
+        job_description: str,
+        skills: SkillComparison,
+    ) -> dict[str, Any]:
+        """Improve resume phrasing with strict invariant checks, 1 retry on failure, and safe fallback."""
+        use_gemini, provider_label = self._require_provider()
+        settings = get_settings()
+        preferred = settings.improve_model if use_gemini else settings.openai_improve_model
+
+        base_prompt = (
+            "Structured resume JSON (every number, date, score, company, role, degree, URL, email, "
+            "phone, credential ID, and skill list is immutable):\n"
+            f"{json.dumps(original, ensure_ascii=False)}\n\n"
+            + (
+                f"Optional Target Job Description:\n{shorten(job_description, width=5000, placeholder=' ...')}\n\n"
+                if job_description
+                else "No target job description provided — improve clarity, action verbs, and ATS readability only.\n\n"
+            )
+            + f"Matched JD skills: {skills.matched_skills}\n"
+            + f"Missing JD skills (NEVER add to improved resume): {skills.missing_skills}\n"
+            + self._improve_json_suffix()
+        )
+
+        validation_errors: list[str] = []
+        for attempt in range(2):
+            prompt = base_prompt
+            if attempt == 1 and validation_errors:
+                prompt += (
+                    "\nPrevious output broke factual validation rules. Fix every issue:\n- "
+                    + "\n- ".join(validation_errors)
+                )
+            try:
+                model_out = self._run_structured(
+                    use_gemini=use_gemini,
+                    system_prompt=IMPROVE_SYSTEM_PROMPT,
+                    user_prompt=prompt,
+                    schema=LLMImproveOutput,
+                    temperature=0.2,
+                    preferred_model=preferred,
+                )
+                improved_dict = model_out.improved.model_dump()
+                validation_errors, conflicts = validate_improved_resume(original, improved_dict)
+                if not validation_errors:
+                    changes = self._build_verified_changes(
+                        original=original,
+                        improved=improved_dict,
+                        llm_changes=model_out.changes,
+                    )
+                    for conflict_msg in model_out.conflicts:
+                        if conflict_msg and not any(c["message"] == conflict_msg for c in conflicts):
+                            conflicts.append(
+                                {
+                                    "type": "editor_warning",
+                                    "section": "general",
+                                    "index": 0,
+                                    "verbs": [],
+                                    "message": conflict_msg,
+                                }
+                            )
+                    provider = getattr(model_out, "_provider_used", provider_label.lower())
+                    return {
+                        "improved": improved_dict,
+                        "changes": [c.model_dump() for c in changes],
+                        "suggestions": model_out.suggestions,
+                        "conflicts": conflicts,
+                        "ai_provider": provider,
+                        "fallback_used": False,
+                        "validation_warnings": [],
+                    }
+                logger.warning("LLM improve validation attempt=%s failed count=%s", attempt + 1, len(validation_errors))
+            except Exception as exc:
+                logger.warning("LLM improve attempt=%s error=%s", attempt + 1, type(exc).__name__)
+                validation_errors = [str(exc)]
+
+        return {
+            "improved": original,
+            "changes": [],
+            "suggestions": ["Verify missing job-description keywords manually if you have hands-on experience with them."],
+            "conflicts": [
+                {
+                    "type": "validation_fallback",
+                    "section": "general",
+                    "index": 0,
+                    "verbs": [],
+                    "message": "AI edits were reverted because validation flagged ungrounded or modified facts.",
+                }
+            ],
+            "ai_provider": "fallback-original",
+            "fallback_used": True,
+            "validation_warnings": validation_errors,
+        }
+
+    @staticmethod
+    def _build_verified_changes(
+        *,
+        original: dict[str, Any],
+        improved: dict[str, Any],
+        llm_changes: list[ResumeChangeItem],
+    ) -> list[ResumeChangeItem]:
+        reason_by_text: dict[str, str] = {}
+        for item in llm_changes:
+            if item.improved and item.reason:
+                reason_by_text[item.improved.strip()] = item.reason.strip()
+            if item.original and item.reason:
+                reason_by_text.setdefault(item.original.strip(), item.reason.strip())
+
+        changes: list[ResumeChangeItem] = []
+
+        def add_change(section: str, index: int, field: str, orig: str, imp: str) -> None:
+            o = (orig or "").strip()
+            i = (imp or "").strip()
+            if not o or not i or o == i:
+                return
+            verbs = detect_inflated_verbs(o, i)
+            reason = reason_by_text.get(i) or reason_by_text.get(o) or "Improved clarity and ATS phrasing while preserving source facts."
+            changes.append(
+                ResumeChangeItem(
+                    id=f"{section}-{index}-{field}-{len(changes)}",
+                    section=section,
+                    index=index,
+                    field=field,
+                    original=o,
+                    improved=i,
+                    reason=reason,
+                    flagged_verbs=verbs,
+                )
+            )
+
+        add_change("summary", 0, "summary", original.get("summary", ""), improved.get("summary", ""))
+
+        for idx, orig_exp in enumerate(original.get("experience") or []):
+            if idx >= len(improved.get("experience") or []):
+                continue
+            imp_bullets = improved["experience"][idx].get("bullets") or []
+            for b_idx, orig_b in enumerate(orig_exp.get("bullets") or []):
+                if b_idx < len(imp_bullets):
+                    add_change("experience", idx, f"bullet_{b_idx}", orig_b, imp_bullets[b_idx])
+
+        for idx, orig_proj in enumerate(original.get("projects") or []):
+            if idx >= len(improved.get("projects") or []):
+                continue
+            imp_bullets = improved["projects"][idx].get("bullets") or []
+            for b_idx, orig_b in enumerate(orig_proj.get("bullets") or []):
+                if b_idx < len(imp_bullets):
+                    add_change("projects", idx, f"bullet_{b_idx}", orig_b, imp_bullets[b_idx])
+
+        return changes
 
     def _run_structured(
         self,
@@ -175,48 +425,69 @@ class AICoachService:
         system_prompt: str,
         user_prompt: str,
         schema: type[TModel],
+        temperature: float = 0.3,
+        preferred_model: str | None = None,
     ) -> TModel:
         if use_gemini:
-            return self._call_gemini_json(system_prompt, user_prompt, schema)
-        return self._call_openai_parsed(system_prompt, user_prompt, schema)
+            return self._call_gemini_json(
+                system_prompt,
+                user_prompt,
+                schema,
+                temperature=temperature,
+                preferred_model=preferred_model,
+            )
+        return self._call_openai_parsed(
+            system_prompt,
+            user_prompt,
+            schema,
+            temperature=temperature,
+            preferred_model=preferred_model,
+        )
 
     def _call_gemini_json(
         self,
         system_prompt: str,
         user_prompt: str,
         schema: type[TModel],
+        *,
+        temperature: float = 0.3,
+        preferred_model: str | None = None,
     ) -> TModel:
         api_key = self._gemini_key()
         configured_model = os.getenv("GEMINI_MODEL", "").strip()
-        models = (configured_model,) if configured_model else DEFAULT_GEMINI_MODELS
+        if configured_model:
+            models = [configured_model]
+        elif preferred_model:
+            models = [preferred_model] + [m for m in DEFAULT_GEMINI_MODELS if m != preferred_model]
+        else:
+            models = list(DEFAULT_GEMINI_MODELS)
+
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.35},
+            "generationConfig": {"responseMimeType": "application/json", "temperature": temperature},
         }
 
         last_error: Exception | None = None
-        busy_models: list[str] = []
-        attempts = list(models)
-        retried_busy = False
+        backoff_count = 0
 
-        idx = 0
-        while idx < len(attempts):
-            model = attempts[idx]
-            idx += 1
+        for idx, model in enumerate(models):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
             try:
                 response = httpx.post(
                     url,
                     headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                     json=payload,
-                    timeout=20.0,
+                    timeout=25.0,
                 )
             except httpx.RequestError as exc:
-                logger.warning("Gemini transport error on model=%s: %s", model, exc)
+                logger.warning("Gemini transport error on model=%s: %s", model, type(exc).__name__)
                 last_error = AICoachGenerationError(
                     "Unable to reach the AI service right now. Please try again."
                 )
+                if backoff_count < 2:
+                    time.sleep(0.5 * (2 ** backoff_count))
+                    backoff_count += 1
                 continue
 
             if response.is_success:
@@ -237,7 +508,6 @@ class AICoachService:
             if response.status_code in {401, 403}:
                 raise AICoachGenerationError("Gemini authentication failed. Check your API key.")
             if response.status_code == 503:
-                busy_models.append(model)
                 last_error = AICoachGenerationError(
                     "Gemini is temporarily experiencing high demand. Please wait a few seconds and try again."
                 )
@@ -248,17 +518,34 @@ class AICoachService:
             else:
                 last_error = AICoachGenerationError("Gemini could not generate a response right now.")
 
-            if response.status_code in TRANSIENT_GEMINI_STATUSES and not configured_model:
-                if idx == len(attempts) and busy_models and not retried_busy:
-                    retried_busy = True
-                    time.sleep(1.5)
-                    attempts.append(busy_models[0])
-                continue
-            if response.status_code == 503 and configured_model and not retried_busy:
-                retried_busy = True
-                time.sleep(1.5)
-                attempts.append(model)
-                continue
+            if response.status_code in TRANSIENT_GEMINI_STATUSES and (not configured_model or backoff_count < 2):
+                if response.status_code in RETRYABLE_BACKOFF_STATUSES and backoff_count < 2:
+                    time.sleep(0.5 * (2 ** backoff_count))
+                    backoff_count += 1
+                if idx + 1 < len(models):
+                    continue
+                # One final retry on the same configured model after backoff
+                if configured_model and backoff_count <= 2:
+                    try:
+                        retry_resp = httpx.post(
+                            url,
+                            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                            json=payload,
+                            timeout=25.0,
+                        )
+                        if retry_resp.is_success:
+                            data = retry_resp.json()
+                            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                            raw_text = "".join(part.get("text", "") for part in parts).strip()
+                            if raw_text.startswith("```"):
+                                raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text).strip()
+                            parsed = schema.model_validate_json(raw_text)
+                            if hasattr(parsed, "ai_provider"):
+                                setattr(parsed, "ai_provider", f"gemini:{model}")
+                            setattr(parsed, "_provider_used", f"gemini:{model}")
+                            return parsed
+                    except httpx.RequestError:
+                        pass
             raise last_error
 
         raise last_error or AICoachGenerationError("Gemini coaching generation failed.")
@@ -268,12 +555,17 @@ class AICoachService:
         system_prompt: str,
         user_prompt: str,
         schema: type[TModel],
+        *,
+        temperature: float = 0.2,
+        preferred_model: str | None = None,
     ) -> TModel:
         from openai import OpenAI
 
-        client = OpenAI(api_key=self._openai_key())
+        model_name = preferred_model or get_settings().openai_model
+        client = OpenAI(api_key=self._openai_key(), timeout=25.0, max_retries=1)
         response = client.responses.parse(
-            model=self.settings.openai_model,
+            model=model_name,
+            temperature=temperature,
             input=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -282,8 +574,8 @@ class AICoachService:
         )
         parsed = response.output_parsed
         if hasattr(parsed, "ai_provider"):
-            setattr(parsed, "ai_provider", f"openai:{self.settings.openai_model}")
-        setattr(parsed, "_provider_used", f"openai:{self.settings.openai_model}")
+            setattr(parsed, "ai_provider", f"openai:{model_name}")
+        setattr(parsed, "_provider_used", f"openai:{model_name}")
         return parsed
 
     @staticmethod
@@ -301,6 +593,33 @@ class AICoachService:
                 f"{provider_label} authentication failed. Check OPENAI_API_KEY."
             ) from exc
         raise AICoachGenerationError(f"{provider_label} coaching generation failed.") from exc
+
+    @staticmethod
+    def _parse_json_suffix() -> str:
+        return (
+            "\nReturn ONLY valid JSON matching this exact schema (use null or empty list for missing fields):\n"
+            '{"name":"","contact":{"phone":"","email":"","linkedin":"","github":"","location":"","portfolio":"","links":[]},'
+            '"summary":"","education":[{"institution":"","degree":"","start":"","end":"","score":""}],'
+            '"experience":[{"company":"","role":"","location":"","start":"","end":"","bullets":[]}],'
+            '"projects":[{"title":"","year":"","type":"","bullets":[],"learning_outcomes":[],"links":[]}],'
+            '"skills":{"categories":{},"all":[]},'
+            '"certifications":[{"name":"","issuer":"","date":"","credential_id":""}],'
+            '"interests":{"hobbies":[],"interests":[]},'
+            '"additional_sections":[{"heading":"","content":[]}]}'
+        )
+
+    @staticmethod
+    def _improve_json_suffix() -> str:
+        return (
+            "\nReturn ONLY valid JSON matching this exact structure:\n"
+            '{"improved":<same StructuredResumeData schema keeping all numbers, dates, companies, roles, '
+            'institutions, scores, emails, phones, URLs, credential_ids, and skills unchanged>,'
+            '"changes":[{"id":"string","section":"summary|experience|projects","index":0,"field":"string",'
+            '"original":"exact old text","improved":"rewritten text","reason":"why this improves clarity/ATS",'
+            '"flagged_verbs":[]}],'
+            '"suggestions":["actionable non-fabricated advice"],'
+            '"conflicts":["any gaps or responsibility concerns"]}'
+        )
 
     @staticmethod
     def _coach_json_suffix() -> str:
@@ -380,7 +699,7 @@ Generate all fields in the output schema:
             "Target Job Description:\n"
             f"{shorten(job_description, width=4000, placeholder=' ...')}\n\n"
             f"Matched skills: {skills.matched_skills}\n"
-            f"Missing JD skills (DO NOT add these to the candidate's resume): {skills.missing_keywords if hasattr(skills, 'missing_keywords') else skills.missing_skills}\n\n"
+            f"Missing JD skills (DO NOT add these to the candidate's resume): {skills.missing_skills}\n\n"
             "Rewrite ONLY:\n"
             "- tailored_summary: 2-3 punchy ATS-friendly sentences highlighting truthful strengths relevant to this role.\n"
             "- tailored_experience: Keep the exact same entries, order, roles, companies, and durations; rewrite bullets with strong action verbs, preserved measurable impact (no invented numbers), and natural JD keywords.\n"

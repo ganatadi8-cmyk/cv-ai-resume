@@ -67,6 +67,8 @@ function defaultState() {
     section_order: [],
     job_description: "",
     tailoredResult: null,
+    improveResult: null,
+    acceptedChanges: {},
   };
 }
 
@@ -86,6 +88,7 @@ function loadDraft() {
       certifications: Array.isArray(parsed.certifications) ? parsed.certifications : [],
       additional_sections: Array.isArray(parsed.additional_sections) ? parsed.additional_sections : [],
       section_order: Array.isArray(parsed.section_order) ? parsed.section_order : [],
+      acceptedChanges: parsed.acceptedChanges && typeof parsed.acceptedChanges === "object" ? parsed.acceptedChanges : {},
     };
   } catch {
     return base;
@@ -157,7 +160,12 @@ const els = {
   builderJd: document.querySelector("#builder-jd"),
   builderJdCount: document.querySelector("#builder-jd-count"),
   builderJdError: document.querySelector("#builder-jd-error"),
+  improveConflicts: document.querySelector("#improve-conflicts"),
   tailorInsights: document.querySelector("#tailor-insights"),
+  diffReviewPanel: document.querySelector("#diff-review-panel"),
+  changesDiffList: document.querySelector("#changes-diff-list"),
+  acceptAllBtn: document.querySelector("#accept-all-btn"),
+  rejectAllBtn: document.querySelector("#reject-all-btn"),
   step2Prev: document.querySelector("#step-2-prev"),
   step2Skip: document.querySelector("#step-2-skip"),
   tailorBtn: document.querySelector("#tailor-btn"),
@@ -168,6 +176,7 @@ const els = {
   step3Prev: document.querySelector("#step-3-prev"),
   step3Next: document.querySelector("#step-3-next"),
   downloadPdfBtn: document.querySelector("#download-pdf-btn"),
+  downloadDocxBtn: document.querySelector("#download-docx-btn"),
   printPdfBtn: document.querySelector("#print-pdf-btn"),
   downloadStatus: document.querySelector("#download-status"),
   step4Prev: document.querySelector("#step-4-prev"),
@@ -323,6 +332,37 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
     .filter(Boolean)
     .slice(0, 80);
 
+  let effectiveSummary = state.summary.trim();
+  const effectiveExp = rawExperience.map((item) => ({ ...item, bullets: [...item.bullets] }));
+  const effectiveProj = rawProjects.map((item) => ({ ...item, bullets: [...item.bullets] }));
+
+  if (useTailoredCopy && state.useTailored && state.improveResult?.changes?.length) {
+    for (const ch of state.improveResult.changes) {
+      if (state.acceptedChanges[ch.id] === false) continue;
+      if (ch.section === "summary") {
+        effectiveSummary = ch.improved;
+      } else if (ch.section === "experience" && effectiveExp[ch.index]) {
+        const match = /^bullet_(\d+)$/.exec(ch.field || "");
+        if (match) {
+          const bIdx = Number(match[1]);
+          if (bIdx < effectiveExp[ch.index].bullets.length) {
+            effectiveExp[ch.index].bullets[bIdx] = ch.improved;
+          }
+        }
+      } else if (ch.section === "projects" && effectiveProj[ch.index]) {
+        const match = /^bullet_(\d+)$/.exec(ch.field || "");
+        if (match) {
+          const bIdx = Number(match[1]);
+          if (bIdx < effectiveProj[ch.index].bullets.length) {
+            effectiveProj[ch.index].bullets[bIdx] = ch.improved;
+          }
+        }
+      }
+    }
+  } else if (tailored) {
+    effectiveSummary = tailored.tailored_summary || effectiveSummary;
+  }
+
   return {
     full_name: state.full_name.trim(),
     headline: state.headline.trim(),
@@ -334,21 +374,23 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 8),
-    summary: tailored ? tailored.tailored_summary : state.summary.trim(),
+    summary: effectiveSummary,
     skills: flatSkills,
     skill_categories: state.skill_categories || {},
     experience:
       tailored &&
+      !state.improveResult &&
       Array.isArray(tailored.tailored_experience) &&
       tailored.tailored_experience.length === rawExperience.length
         ? tailored.tailored_experience
-        : rawExperience,
+        : effectiveExp,
     projects:
       tailored &&
+      !state.improveResult &&
       Array.isArray(tailored.tailored_projects) &&
       tailored.tailored_projects.length === rawProjects.length
         ? tailored.tailored_projects
-        : rawProjects,
+        : effectiveProj,
     education,
     certifications,
     hobbies: String(state.hobbies || "")
@@ -613,6 +655,93 @@ function hydrateBuilderInputs() {
 }
 
 function renderTailorInsights() {
+  const imp = state.improveResult;
+  if (imp) {
+    const conflicts = [...(imp.conflicts || [])];
+    (imp.validation_warnings || []).forEach((w) =>
+      conflicts.push({ type: "validation", message: w, verbs: [] })
+    );
+    if (conflicts.length) {
+      els.improveConflicts.innerHTML = `
+        <strong>Conflicts &amp; Fact-Check Warnings (${conflicts.length})</strong>
+        <ul>${conflicts.map((c) => `<li>${escapeHtml(c.message || c)}</li>`).join("")}</ul>
+      `;
+      els.improveConflicts.classList.remove("hidden");
+    } else {
+      els.improveConflicts.classList.add("hidden");
+    }
+
+    const ats = imp.ats_score || {};
+    const matchedChips = (ats.matched_keywords || [])
+      .map((kw) => `<span class="chip chip-match">${escapeHtml(kw)}</span>`)
+      .join("");
+    const gapChips = (ats.missing_keywords || [])
+      .map((kw) => `<span class="chip chip-gap">${escapeHtml(kw)}</span>`)
+      .join("");
+    const suggestions = (imp.suggestions || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+
+    els.tailorInsights.innerHTML = `
+      <div class="section-head" style="margin-bottom: 8px;">
+        <strong>ATS Score: ${escapeHtml(ats.score ?? 0)}%</strong>
+        <span class="field-hint">${escapeHtml(imp.ai_provider)}${imp.cache_hit ? " (cached)" : ""}${imp.fallback_used ? " (fallback)" : ""}</span>
+      </div>
+      <p class="field-hint">Matched JD keywords:</p>
+      <div class="chip-row">${matchedChips || '<span class="field-hint">None detected</span>'}</div>
+      ${gapChips ? `<p class="field-hint">Missing JD keywords (kept off resume):</p><div class="chip-row">${gapChips}</div>` : ""}
+      ${suggestions ? `<p class="field-hint"><strong>Suggestions:</strong></p><ul class="clean-list">${suggestions}</ul>` : ""}
+    `;
+    els.tailorInsights.classList.remove("hidden");
+
+    const changes = imp.changes || [];
+    if (changes.length) {
+      els.changesDiffList.innerHTML = changes
+        .map((ch) => {
+          const accepted = state.acceptedChanges[ch.id] !== false;
+          const verbBadge = ch.flagged_verbs?.length
+            ? `<span class="verb-badge">Responsibility verb flagged: ${escapeHtml(ch.flagged_verbs.join(", "))}</span>`
+            : "";
+          return `
+            <article class="diff-card">
+              <div class="diff-card-head">
+                <div>
+                  <strong>${escapeHtml(String(ch.section || "").toUpperCase())}</strong>
+                  <span class="field-hint"> &middot; ${escapeHtml(ch.reason)}</span>
+                  ${verbBadge}
+                </div>
+                <div class="toolbar-actions">
+                  <button type="button" class="btn btn-ghost btn-sm diff-choice ${accepted ? "is-chosen" : ""}" data-diff-action="accept" data-diff-id="${escapeHtml(ch.id)}" aria-pressed="${accepted}">Accept</button>
+                  <button type="button" class="btn btn-ghost btn-sm diff-choice-reject ${!accepted ? "is-chosen" : ""}" data-diff-action="reject" data-diff-id="${escapeHtml(ch.id)}" aria-pressed="${!accepted}">Reject</button>
+                </div>
+              </div>
+              <div class="diff-grid">
+                <div class="diff-box">
+                  <span class="diff-box-label">Original</span>
+                  <div>${escapeHtml(ch.original)}</div>
+                </div>
+                <div class="diff-box is-improved">
+                  <span class="diff-box-label">Improved</span>
+                  <div>${escapeHtml(ch.improved)}</div>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+      els.diffReviewPanel.classList.remove("hidden");
+    } else {
+      els.changesDiffList.innerHTML = `<p class="muted">No wording rewrites were applied.</p>`;
+      els.diffReviewPanel.classList.remove("hidden");
+    }
+
+    els.tailorToggleWrap.classList.remove("hidden");
+    els.toggleTailoredBtn.textContent = state.useTailored
+      ? "Showing Accepted AI Edits (Switch to Original)"
+      : "Showing Original Copy (Switch to Accepted AI Edits)";
+    return;
+  }
+
+  els.improveConflicts?.classList.add("hidden");
+  els.diffReviewPanel?.classList.add("hidden");
   const data = state.tailoredResult;
   if (!data) {
     els.tailorInsights.classList.add("hidden");
@@ -1135,8 +1264,9 @@ els.importBtn.addEventListener("click", async () => {
   try {
     const formData = new FormData();
     formData.append("resume", file);
-    const response = await fetch(`${API_BASE_URL}/api/parse-resume`, {
+    const response = await fetch(`${API_BASE_URL}/api/parse`, {
       method: "POST",
+      headers: { "X-Client-Id": CLIENT_ID },
       body: formData,
     });
     const payload = await safeParseJson(response);
@@ -1145,7 +1275,8 @@ els.importBtn.addEventListener("click", async () => {
       return;
     }
     applyImportedResume(payload);
-    els.importFeedback.textContent = "Imported all sections faithfully into Step 1 and the Live Preview.";
+    const metaNote = payload.cache_hit ? " (cached)" : payload.fallback_used ? " (deterministic fallback)" : ` (${payload.ai_provider || "AI"})`;
+    els.importFeedback.textContent = `Imported all sections faithfully into Step 1 and the Live Preview${metaNote}.`;
   } catch {
     els.importFeedback.textContent = "Network error while reading file.";
   } finally {
@@ -1162,9 +1293,12 @@ els.importTextBtn?.addEventListener("click", async () => {
   els.importTextBtn.disabled = true;
   els.importFeedback.textContent = "Parsing pasted resume...";
   try {
-    const response = await fetch(`${API_BASE_URL}/api/parse-resume`, {
+    const response = await fetch(`${API_BASE_URL}/api/parse`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Client-Id": CLIENT_ID,
+      },
       body: JSON.stringify({ raw_text: rawText }),
     });
     const payload = await safeParseJson(response);
@@ -1173,7 +1307,8 @@ els.importTextBtn?.addEventListener("click", async () => {
       return;
     }
     applyImportedResume(payload);
-    els.importFeedback.textContent = "Imported all sections from pasted text into Step 1 and the Live Preview.";
+    const metaNote = payload.cache_hit ? " (cached)" : payload.fallback_used ? " (deterministic fallback)" : ` (${payload.ai_provider || "AI"})`;
+    els.importFeedback.textContent = `Imported all sections from pasted text into Step 1 and the Live Preview${metaNote}.`;
   } catch {
     els.importFeedback.textContent = "Network error while parsing text.";
   } finally {
@@ -1211,51 +1346,137 @@ els.step3Next.addEventListener("click", () => goToStep(4));
 els.step4Prev.addEventListener("click", () => goToStep(3));
 els.step4Edit.addEventListener("click", () => goToStep(1));
 
+function buildStructuredResumeRequest() {
+  const payload = buildProfilePayload({ useTailoredCopy: false });
+  return {
+    name: payload.full_name,
+    contact: {
+      phone: payload.phone,
+      email: payload.email,
+      linkedin: payload.links.find((l) => l.toLowerCase().includes("linkedin.com")) || "",
+      github: payload.links.find((l) => l.toLowerCase().includes("github.com")) || "",
+      location: payload.location,
+      portfolio: payload.links.find((l) => !l.toLowerCase().includes("linkedin.com") && !l.toLowerCase().includes("github.com")) || "",
+      links: payload.links,
+    },
+    summary: payload.summary,
+    education: payload.education.map((e) => {
+      const parts = String(e.year || "").split(/\s*[-–—]\s*/);
+      return {
+        institution: e.institution,
+        degree: e.degree,
+        start: parts.length > 1 ? parts[0].trim() : "",
+        end: parts.length > 1 ? parts[1].trim() : (e.year || "").trim(),
+        score: e.details || "",
+      };
+    }),
+    experience: payload.experience.map((exp) => {
+      const parts = String(exp.duration || "").split(/\s*[-–—]\s*/);
+      return {
+        company: exp.company,
+        role: exp.role,
+        location: exp.location || "",
+        start: parts[0]?.trim() || "",
+        end: parts[1]?.trim() || "",
+        bullets: exp.bullets || [],
+      };
+    }),
+    projects: payload.projects.map((p) => ({
+      title: p.name,
+      year: p.year || "",
+      type: p.type || "",
+      bullets: p.bullets || [],
+      learning_outcomes: p.learning_outcomes?.length ? p.learning_outcomes : (p.tech ? [p.tech] : []),
+      links: p.links || [],
+    })),
+    skills: {
+      categories: payload.skill_categories || {},
+      all: payload.skills || [],
+    },
+    certifications: payload.certifications || [],
+    interests: {
+      hobbies: payload.hobbies || [],
+      interests: payload.interests || [],
+    },
+    additional_sections: payload.additional_sections || [],
+  };
+}
+
 els.tailorBtn.addEventListener("click", async () => {
   if (!validateDetailsStep()) {
     goToStep(1);
     return;
   }
   const jd = state.job_description.trim();
-  if (jd.length < 20) {
-    els.builderJdError.textContent = "Please paste a job description (at least 20 characters).";
-    els.builderJd.focus();
-    return;
-  }
-
   els.builderJdError.textContent = "";
   showAlert("");
   els.tailorBtn.disabled = true;
-  els.tailorBtn.textContent = "Tailoring with AI...";
+  els.tailorBtn.textContent = "Improving with AI...";
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/tailor`, {
+    const response = await fetch(`${API_BASE_URL}/api/improve`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Client-Id": CLIENT_ID,
       },
       body: JSON.stringify({
-        profile: buildProfilePayload({ useTailoredCopy: false }),
+        resume: buildStructuredResumeRequest(),
         job_description: jd,
       }),
     });
     const payload = await safeParseJson(response);
     if (!response.ok) {
-      showAlert(payload.detail || "Unable to tailor resume right now. Please try again.");
+      showAlert(payload.detail || "Unable to improve resume right now. Please try again.");
       return;
     }
-    state.tailoredResult = payload;
+    state.improveResult = payload;
+    state.acceptedChanges = {};
+    (payload.changes || []).forEach((ch) => {
+      state.acceptedChanges[ch.id] = true;
+    });
     state.useTailored = true;
     persistDraft();
     renderTailorInsights();
-    goToStep(3);
+    renderPreview();
   } catch {
     showAlert("Network error while contacting AI service.");
   } finally {
     els.tailorBtn.disabled = false;
-    els.tailorBtn.textContent = "Tailor to Job Description";
+    els.tailorBtn.textContent = "Improve & Tailor with AI";
   }
+});
+
+els.changesDiffList?.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-diff-id]");
+  if (!btn) return;
+  const id = btn.dataset.diffId;
+  state.acceptedChanges[id] = btn.dataset.diffAction === "accept";
+  state.useTailored = true;
+  persistDraft();
+  renderTailorInsights();
+  renderPreview();
+});
+
+els.acceptAllBtn?.addEventListener("click", () => {
+  if (!state.improveResult?.changes) return;
+  state.improveResult.changes.forEach((ch) => {
+    state.acceptedChanges[ch.id] = true;
+  });
+  state.useTailored = true;
+  persistDraft();
+  renderTailorInsights();
+  renderPreview();
+});
+
+els.rejectAllBtn?.addEventListener("click", () => {
+  if (!state.improveResult?.changes) return;
+  state.improveResult.changes.forEach((ch) => {
+    state.acceptedChanges[ch.id] = false;
+  });
+  persistDraft();
+  renderTailorInsights();
+  renderPreview();
 });
 
 els.toggleTailoredBtn.addEventListener("click", () => {
@@ -1274,24 +1495,24 @@ els.templateCards.forEach((btn) => {
   });
 });
 
-els.downloadPdfBtn.addEventListener("click", async () => {
+async function exportResumeFile(endpoint, extension, btnEl, defaultLabel) {
   if (!validateDetailsStep()) {
     goToStep(1);
     return;
   }
-  els.downloadPdfBtn.disabled = true;
-  els.downloadPdfBtn.textContent = "Generating PDF...";
+  btnEl.disabled = true;
+  btnEl.textContent = `Generating ${extension.toUpperCase()}...`;
   els.downloadStatus.textContent = "";
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/export-pdf`, {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(buildProfilePayload({ useTailoredCopy: true })),
     });
     if (!response.ok) {
       const err = await safeParseJson(response);
-      els.downloadStatus.textContent = err.detail || "Could not generate PDF.";
+      els.downloadStatus.textContent = err.detail || `Could not generate ${extension.toUpperCase()}.`;
       return;
     }
     const blob = await response.blob();
@@ -1299,19 +1520,27 @@ els.downloadPdfBtn.addEventListener("click", async () => {
     const link = document.createElement("a");
     const slug = (state.full_name || "resume").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "resume";
     link.href = url;
-    link.download = `${slug}-resume.pdf`;
+    link.download = `${slug}-resume.${extension}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.URL.revokeObjectURL(url);
-    els.downloadStatus.textContent = "ATS-ready PDF downloaded.";
+    els.downloadStatus.textContent = `ATS-ready ${extension.toUpperCase()} downloaded.`;
   } catch {
-    els.downloadStatus.textContent = "Network error while exporting PDF.";
+    els.downloadStatus.textContent = `Network error while exporting ${extension.toUpperCase()}.`;
   } finally {
-    els.downloadPdfBtn.disabled = false;
-    els.downloadPdfBtn.textContent = "Download ATS PDF";
+    btnEl.disabled = false;
+    btnEl.textContent = defaultLabel;
   }
-});
+}
+
+els.downloadPdfBtn.addEventListener("click", () =>
+  exportResumeFile("/api/export-pdf", "pdf", els.downloadPdfBtn, "Download ATS PDF")
+);
+
+els.downloadDocxBtn?.addEventListener("click", () =>
+  exportResumeFile("/api/export-docx", "docx", els.downloadDocxBtn, "Download ATS DOCX")
+);
 
 els.printPdfBtn.addEventListener("click", () => {
   renderPreview();

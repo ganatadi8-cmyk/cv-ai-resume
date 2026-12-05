@@ -156,3 +156,186 @@ class TailorResponse(TailoredResumeAIOutput):
     match_score: int
     semantic_similarity: float
     profile: ResumeProfileInput
+
+
+class StructuredContact(BaseModel):
+    phone: str = ""
+    email: str = ""
+    linkedin: str = ""
+    github: str = ""
+    location: str = ""
+    portfolio: str = ""
+    links: list[str] = Field(default_factory=list)
+
+    @field_validator("phone", "email", "linkedin", "github", "location", "portfolio", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+    @field_validator("links", mode="before")
+    @classmethod
+    def none_to_list(cls, v):
+        return [] if v is None else [str(x) for x in v if x]
+
+
+class StructuredEducation(BaseModel):
+    institution: str = ""
+    degree: str = ""
+    start: str = ""
+    end: str = ""
+    score: str = ""
+
+    @field_validator("institution", "degree", "start", "end", "score", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+
+class StructuredExperience(BaseModel):
+    company: str = ""
+    role: str = ""
+    location: str = ""
+    start: str = ""
+    end: str = ""
+    bullets: list[str] = Field(default_factory=list)
+
+    @field_validator("company", "role", "location", "start", "end", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+    @field_validator("bullets", mode="before")
+    @classmethod
+    def clean_bullets(cls, v):
+        return [] if v is None else [str(x) for x in v if x]
+
+
+class StructuredProject(BaseModel):
+    title: str = ""
+    year: str = ""
+    type: str = ""
+    bullets: list[str] = Field(default_factory=list)
+    learning_outcomes: list[str] = Field(default_factory=list)
+    links: list[str] = Field(default_factory=list)
+
+    @field_validator("title", "year", "type", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+    @field_validator("bullets", "learning_outcomes", "links", mode="before")
+    @classmethod
+    def none_to_list(cls, v):
+        return [] if v is None else [str(x) for x in v if x]
+
+
+class StructuredSkills(BaseModel):
+    categories: dict[str, list[str]] = Field(default_factory=dict)
+    all: list[str] = Field(default_factory=list)
+
+    @field_validator("categories", mode="before")
+    @classmethod
+    def clean_cats(cls, v):
+        return {} if v is None else v
+
+    @field_validator("all", mode="before")
+    @classmethod
+    def clean_all(cls, v):
+        return [] if v is None else [str(x) for x in v if x]
+
+
+class StructuredCertification(BaseModel):
+    name: str = ""
+    issuer: str = ""
+    date: str = ""
+    credential_id: str = ""
+
+    @field_validator("name", "issuer", "date", "credential_id", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+
+class StructuredInterests(BaseModel):
+    hobbies: list[str] = Field(default_factory=list)
+    interests: list[str] = Field(default_factory=list)
+
+    @field_validator("hobbies", "interests", mode="before")
+    @classmethod
+    def clean_list(cls, v):
+        return [] if v is None else [str(x) for x in v if x]
+
+
+class StructuredAdditionalSection(BaseModel):
+    heading: str = ""
+    content: list[str] = Field(default_factory=list)
+
+    @field_validator("heading", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def clean_content(cls, v):
+        return [] if v is None else [str(x) for x in v if x]
+
+
+class StructuredResumeData(BaseModel):
+    name: str = ""
+    contact: StructuredContact = Field(default_factory=StructuredContact)
+    summary: str = ""
+    education: list[StructuredEducation] = Field(default_factory=list)
+    experience: list[StructuredExperience] = Field(default_factory=list)
+    projects: list[StructuredProject] = Field(default_factory=list)
+    skills: StructuredSkills = Field(default_factory=StructuredSkills)
+    certifications: list[StructuredCertification] = Field(default_factory=list)
+    interests: StructuredInterests = Field(default_factory=StructuredInterests)
+    additional_sections: list[StructuredAdditionalSection] = Field(default_factory=list)
+
+    @field_validator("name", "summary", mode="before")
+    @classmethod
+    def none_to_str(cls, v):
+        return "" if v is None else str(v)
+
+
+class ResumeChangeItem(BaseModel):
+    id: str = ""
+    section: str = ""
+    index: int = 0
+    field: str = ""
+    original: str = ""
+    improved: str = ""
+    reason: str = ""
+    flagged_verbs: list[str] = Field(default_factory=list)
+
+
+class LLMImproveOutput(BaseModel):
+    improved: StructuredResumeData
+    changes: list[ResumeChangeItem] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
+
+
+class ImproveRequest(BaseModel):
+    resume: StructuredResumeData
+    job_description: str = Field(default="", max_length=20000)
+
+
+class ATSScoreSummary(BaseModel):
+    score: int
+    matched_keywords: list[str] = Field(default_factory=list)
+    missing_keywords: list[str] = Field(default_factory=list)
+    breakdown: dict[str, float] = Field(default_factory=dict)
+
+
+class ImproveResponse(BaseModel):
+    improved: StructuredResumeData
+    changes: list[ResumeChangeItem] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+    conflicts: list[dict] = Field(default_factory=list)
+    ats_score: ATSScoreSummary
+    ai_provider: str = ""
+    cache_hit: bool = False
+    fallback_used: bool = False
+    validation_warnings: list[str] = Field(default_factory=list)

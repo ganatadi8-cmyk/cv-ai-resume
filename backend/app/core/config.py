@@ -11,9 +11,14 @@ class Settings:
     cors_origins: list[str]
     enable_openai: bool
     openai_model: str
+    parse_model: str
+    improve_model: str
+    openai_parse_model: str
+    openai_improve_model: str
     rate_limit_requests_per_hour: int
     max_upload_bytes: int
     max_jd_chars: int
+    max_resume_chars: int
 
 
 def get_settings() -> Settings:
@@ -39,7 +44,12 @@ def get_settings() -> Settings:
         cors_origins=cors_list,
         enable_openai=os.getenv("ENABLE_OPENAI", "true").lower() in {"1", "true", "yes", "on"},
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+        parse_model=os.getenv("PARSE_MODEL", "gemini-3.5-flash-lite").strip(),
+        improve_model=os.getenv("IMPROVE_MODEL", "gemini-3.8-flash").strip(),
+        openai_parse_model=os.getenv("OPENAI_PARSE_MODEL", "gpt-4o-mini").strip(),
+        openai_improve_model=os.getenv("OPENAI_IMPROVE_MODEL", os.getenv("OPENAI_MODEL", "gpt-4.1-mini")).strip(),
         rate_limit_requests_per_hour=max(1, int(os.getenv("AI_REQUESTS_PER_HOUR", "25"))),
         max_upload_bytes=5 * 1024 * 1024,
         max_jd_chars=12000,
+        max_resume_chars=max(2000, int(os.getenv("MAX_RESUME_CHARS", "20000"))),
     )

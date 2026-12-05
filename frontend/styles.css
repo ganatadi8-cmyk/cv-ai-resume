@@ -1152,6 +1152,102 @@ textarea {
   padding: 18px 0 28px;
 }
 
+.conflicts-banner {
+  background: #fef3c7;
+  color: #78350f;
+  border: 1px solid #f59e0b;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-top: 14px;
+}
+
+.conflicts-banner ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.diff-review-panel {
+  margin-top: 16px;
+}
+
+.diff-list {
+  display: grid;
+  gap: 12px;
+}
+
+.diff-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.diff-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.diff-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 700px) {
+  .diff-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.diff-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+}
+
+.diff-box.is-improved {
+  border-color: var(--accent-border);
+}
+
+.diff-box-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.verb-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.diff-choice.is-chosen {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.diff-choice-reject.is-chosen {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
 .privacy-note {
   margin: 0;
   font-size: 0.9rem;

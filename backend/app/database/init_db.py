@@ -1,6 +1,7 @@
 from sqlalchemy import inspect, text
 
 from app.database.session import Base, engine
+from app.models.ai_cache import AICache  # noqa: F401
 from app.models.analysis import Analysis  # noqa: F401
 from app.models.rate_limit import RateLimit  # noqa: F401
 
