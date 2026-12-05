@@ -22,6 +22,7 @@ from app.services.ai_coach import (
     AICoachService,
 )
 from app.services.pdf_exporter import render_resume_pdf
+from app.services.resume_importer import ResumeImporter
 from app.services.resume_parser import ResumeParser
 from app.services.scoring_engine import ScoringEngine
 from app.services.semantic_matcher import SemanticMatcher
@@ -33,6 +34,7 @@ router = APIRouter(prefix="/api", tags=["analysis"])
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 parser = ResumeParser()
+importer = ResumeImporter()
 cleaner = TextCleaner()
 skills = SkillExtractor()
 semantic = SemanticMatcher()
@@ -151,24 +153,29 @@ async def analyze_resume(
 
 
 @router.post("/parse-resume")
-async def parse_uploaded_resume(resume: UploadFile = File(...)) -> dict[str, object]:
-    raw_text = await parser.parse(resume)
-    cleaned = cleaner.clean(raw_text)
-    if len(cleaned) < 20:
-        raise HTTPException(status_code=400, detail="Resume file has too little readable text.")
+async def parse_uploaded_resume(
+    request: Request,
+    resume: UploadFile | None = File(default=None),
+    text: str | None = Form(default=None),
+) -> dict[str, object]:
+    if resume is not None:
+        return await importer.import_upload(resume)
 
-    email_match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw_text)
-    phone_match = re.search(r"(\+?\d[\d\s\-()]{7,}\d)", raw_text)
-    lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
-    guessed_name = lines[0][:80] if lines and "@" not in lines[0] and len(lines[0].split()) <= 5 else ""
+    raw_text = text
+    if raw_text is None:
+        content_type = request.headers.get("content-type", "")
+        if "application/json" in content_type:
+            body = await request.json()
+            if isinstance(body, dict):
+                raw_text = body.get("raw_text") or body.get("text")
 
-    return {
-        "full_name": guessed_name,
-        "email": email_match.group(0) if email_match else "",
-        "phone": phone_match.group(0).strip() if phone_match else "",
-        "skills": skills.extract(raw_text),
-        "raw_text": cleaned[:5000],
-    }
+    if isinstance(raw_text, str) and raw_text.strip():
+        return importer.import_text(raw_text)
+
+    raise HTTPException(
+        status_code=400,
+        detail="Upload a .docx, .pdf, or .txt resume file, or paste resume text.",
+    )
 
 
 @router.post("/tailor", response_model=TailorResponse)

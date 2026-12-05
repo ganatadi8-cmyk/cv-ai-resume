@@ -187,12 +187,20 @@
 
               <div class="import-box">
                 <label for="import-resume-file" class="import-label">
-                  Import text from an existing TXT or text-based PDF resume (optional)
+                  Import complete resume from DOCX, text-based PDF, TXT, or pasted text (optional)
                 </label>
                 <div class="import-controls">
-                  <input id="import-resume-file" type="file" accept=".txt,.pdf" />
-                  <button type="button" id="import-resume-btn" class="btn btn-secondary">Import Text</button>
+                  <input id="import-resume-file" type="file" accept=".docx,.pdf,.txt" />
+                  <button type="button" id="import-resume-btn" class="btn btn-secondary">Import File</button>
                 </div>
+                <details class="paste-import-details">
+                  <summary>Or paste plain resume text directly</summary>
+                  <div class="field" style="margin-top: 10px; margin-bottom: 8px;">
+                    <label for="paste-resume-text">Paste complete resume text</label>
+                    <textarea id="paste-resume-text" rows="5" placeholder="Paste your resume sections here..."></textarea>
+                  </div>
+                  <button type="button" id="import-text-btn" class="btn btn-secondary btn-sm">Import Pasted Text</button>
+                </details>
                 <p id="import-feedback" class="field-hint" aria-live="polite"></p>
               </div>
 
@@ -231,11 +239,11 @@
               </div>
 
               <div class="field">
-                <label for="summary">Professional Summary</label>
+                <label for="summary">Summary / Objective</label>
                 <textarea
                   id="summary"
                   rows="3"
-                  maxlength="1500"
+                  maxlength="2500"
                   placeholder="Briefly state your degree or role focus, key technical strengths, and verified outcomes."
                 ></textarea>
               </div>
@@ -245,9 +253,10 @@
                 <input
                   id="skills"
                   type="text"
-                  maxlength="800"
+                  maxlength="1200"
                   placeholder="Python, FastAPI, PostgreSQL, SQL, Git, Docker, Unit Testing"
                 />
+                <div id="skill-categories-preview" class="field-hint"></div>
               </div>
 
               <div class="repeater-block">
@@ -272,6 +281,38 @@
                   <button type="button" id="add-education-btn" class="btn btn-secondary btn-sm">+ Add Education</button>
                 </div>
                 <div id="education-list" class="repeater-list"></div>
+              </div>
+
+              <div class="repeater-block">
+                <div class="repeater-head">
+                  <h3>Certifications</h3>
+                  <button type="button" id="add-certification-btn" class="btn btn-secondary btn-sm">+ Add Certification</button>
+                </div>
+                <div id="certifications-list" class="repeater-list"></div>
+              </div>
+
+              <div class="repeater-block">
+                <div class="repeater-head">
+                  <h3>Hobbies &amp; Interests</h3>
+                </div>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="hobbies">Hobbies (comma-separated)</label>
+                    <input id="hobbies" type="text" maxlength="400" placeholder="Reading Books, Volleyball, Yoga" />
+                  </div>
+                  <div class="field">
+                    <label for="interests">Interests (comma-separated)</label>
+                    <input id="interests" type="text" maxlength="400" placeholder="Defense Technologies, Geopolitics" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="repeater-block">
+                <div class="repeater-head">
+                  <h3>Additional Sections</h3>
+                  <button type="button" id="add-additional-btn" class="btn btn-secondary btn-sm">+ Add Section</button>
+                </div>
+                <div id="additional-list" class="repeater-list"></div>
               </div>
 
               <div class="step-footer">

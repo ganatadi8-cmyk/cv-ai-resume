@@ -293,80 +293,23 @@ def render_resume_pdf(profile: ResumeProfileInput) -> bytes:
             )
 
     if profile.summary.strip():
-        canvas.draw_section_heading("Professional Summary")
+        canvas.draw_section_heading("Summary")
         for line in _wrap_text(profile.summary.strip(), width, spec.body_size):
             canvas.draw_text(
                 line, spec.margin_x, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
             )
 
-    if profile.skills:
-        canvas.draw_section_heading("Skills")
-        skills_text = ", ".join(profile.skills)
-        for line in _wrap_text(skills_text, width, spec.body_size):
-            canvas.draw_text(
-                line, spec.margin_x, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
-            )
-
-    if profile.experience:
-        canvas.draw_section_heading("Experience")
-        for exp in profile.experience:
-            title_parts = [f"{exp.role} - {exp.company}"]
-            if exp.duration.strip():
-                title_parts.append(f"({exp.duration.strip()})")
-            for line in _wrap_text(" ".join(title_parts), width, spec.body_size, bold=True):
-                canvas.draw_text(
-                    line,
-                    spec.margin_x,
-                    spec.body_size,
-                    spec.bold_font,
-                    spec.ink_rgb,
-                    spec.line_height,
-                )
-            for bullet in exp.bullets:
-                wrapped = _wrap_text(f"- {bullet}", width - 10, spec.body_size)
-                for idx, line in enumerate(wrapped):
-                    x_pos = spec.margin_x + (10 if idx == 0 else 17)
-                    canvas.draw_text(
-                        line, x_pos, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
-                    )
-            canvas.y -= 4.0
-
-    if profile.projects:
-        canvas.draw_section_heading("Projects")
-        for proj in profile.projects:
-            header = f"{proj.name} ({proj.tech.strip()})" if proj.tech.strip() else proj.name
-            for line in _wrap_text(header, width, spec.body_size, bold=True):
-                canvas.draw_text(
-                    line,
-                    spec.margin_x,
-                    spec.body_size,
-                    spec.bold_font,
-                    spec.ink_rgb,
-                    spec.line_height,
-                )
-            for bullet in proj.bullets:
-                wrapped = _wrap_text(f"- {bullet}", width - 10, spec.body_size)
-                for idx, line in enumerate(wrapped):
-                    x_pos = spec.margin_x + (10 if idx == 0 else 17)
-                    canvas.draw_text(
-                        line, x_pos, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
-                    )
-            canvas.y -= 4.0
-
-    if profile.education:
+    def render_education() -> None:
+        if not profile.education:
+            return
         canvas.draw_section_heading("Education")
         for edu in profile.education:
-            header_bits = [f"{edu.degree} - {edu.institution}"]
+            header_bits = [f"{edu.institution} - {edu.degree}" if edu.institution else edu.degree]
             if edu.year.strip():
                 header_bits.append(f"({edu.year.strip()})")
             for line in _wrap_text(" ".join(header_bits), width, spec.body_size, bold=True):
                 canvas.draw_text(
-                    line,
-                    spec.margin_x,
-                    spec.body_size,
-                    spec.bold_font,
-                    spec.ink_rgb,
-                    spec.line_height,
+                    line, spec.margin_x, spec.body_size, spec.bold_font, spec.ink_rgb, spec.line_height
                 )
             if edu.details.strip():
                 for line in _wrap_text(edu.details.strip(), width - 10, spec.body_size):
@@ -378,5 +321,137 @@ def render_resume_pdf(profile: ResumeProfileInput) -> bytes:
                         spec.muted_rgb,
                         spec.line_height,
                     )
+
+    def render_experience() -> None:
+        if not profile.experience:
+            return
+        canvas.draw_section_heading("Experience")
+        for exp in profile.experience:
+            title_parts = [f"{exp.role} - {exp.company}"]
+            if exp.location.strip():
+                title_parts.append(f"| {exp.location.strip()}")
+            if exp.duration.strip():
+                title_parts.append(f"({exp.duration.strip()})")
+            for line in _wrap_text(" ".join(title_parts), width, spec.body_size, bold=True):
+                canvas.draw_text(
+                    line, spec.margin_x, spec.body_size, spec.bold_font, spec.ink_rgb, spec.line_height
+                )
+            for bullet in exp.bullets:
+                wrapped = _wrap_text(f"- {bullet}", width - 10, spec.body_size)
+                for idx, line in enumerate(wrapped):
+                    x_pos = spec.margin_x + (10 if idx == 0 else 17)
+                    canvas.draw_text(
+                        line, x_pos, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                    )
+            canvas.y -= 4.0
+
+    def render_projects() -> None:
+        if not profile.projects:
+            return
+        canvas.draw_section_heading("Projects")
+        for proj in profile.projects:
+            meta = [x for x in (proj.year.strip(), proj.type.strip(), proj.tech.strip()) if x]
+            header = f"{proj.name} ({' | '.join(meta)})" if meta else proj.name
+            for line in _wrap_text(header, width, spec.body_size, bold=True):
+                canvas.draw_text(
+                    line, spec.margin_x, spec.body_size, spec.bold_font, spec.ink_rgb, spec.line_height
+                )
+            for bullet in proj.bullets:
+                wrapped = _wrap_text(f"- {bullet}", width - 10, spec.body_size)
+                for idx, line in enumerate(wrapped):
+                    x_pos = spec.margin_x + (10 if idx == 0 else 17)
+                    canvas.draw_text(
+                        line, x_pos, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                    )
+            if proj.learning_outcomes:
+                lo_line = "Learning Outcomes: " + ", ".join(proj.learning_outcomes)
+                for line in _wrap_text(lo_line, width - 10, spec.body_size):
+                    canvas.draw_text(
+                        line, x_pos := spec.margin_x + 10, spec.body_size, spec.body_font, spec.muted_rgb, spec.line_height
+                    )
+            if proj.links:
+                lnk_line = "Links: " + ", ".join(proj.links)
+                for line in _wrap_text(lnk_line, width - 10, spec.body_size):
+                    canvas.draw_text(
+                        line, spec.margin_x + 10, spec.body_size, spec.body_font, spec.accent_rgb, spec.line_height
+                    )
+            canvas.y -= 4.0
+
+    def render_skills() -> None:
+        if profile.skill_categories:
+            canvas.draw_section_heading("Skills")
+            for cat, items in profile.skill_categories.items():
+                if not items:
+                    continue
+                line_text = f"{cat}: {', '.join(items)}"
+                for line in _wrap_text(line_text, width, spec.body_size):
+                    canvas.draw_text(
+                        line, spec.margin_x, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                    )
+        elif profile.skills:
+            canvas.draw_section_heading("Skills")
+            for line in _wrap_text(", ".join(profile.skills), width, spec.body_size):
+                canvas.draw_text(
+                    line, spec.margin_x, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                )
+
+    def render_certifications() -> None:
+        if not profile.certifications:
+            return
+        canvas.draw_section_heading("Certifications")
+        for cert in profile.certifications:
+            head = f"{cert.name} ({cert.date})" if cert.date.strip() else cert.name
+            for line in _wrap_text(head, width, spec.body_size, bold=True):
+                canvas.draw_text(
+                    line, spec.margin_x, spec.body_size, spec.bold_font, spec.ink_rgb, spec.line_height
+                )
+            sub_parts = [p for p in (cert.issuer.strip(), f"Credential ID: {cert.credential_id.strip()}" if cert.credential_id.strip() else "") if p]
+            if sub_parts:
+                for line in _wrap_text(" | ".join(sub_parts), width - 10, spec.body_size):
+                    canvas.draw_text(
+                        line, spec.margin_x + 10, spec.body_size, spec.body_font, spec.muted_rgb, spec.line_height
+                    )
+
+    def render_interests() -> None:
+        if not profile.hobbies and not profile.interests:
+            return
+        canvas.draw_section_heading("Hobbies & Interests")
+        if profile.hobbies:
+            for line in _wrap_text("Hobbies: " + ", ".join(profile.hobbies), width, spec.body_size):
+                canvas.draw_text(
+                    line, spec.margin_x, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                )
+        if profile.interests:
+            for line in _wrap_text("Interests: " + ", ".join(profile.interests), width, spec.body_size):
+                canvas.draw_text(
+                    line, spec.margin_x, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                )
+
+    def render_additional() -> None:
+        for sec in profile.additional_sections:
+            if not sec.content:
+                continue
+            canvas.draw_section_heading(sec.heading)
+            for item in sec.content:
+                for line in _wrap_text(f"- {item}", width - 10, spec.body_size):
+                    canvas.draw_text(
+                        line, spec.margin_x + 10, spec.body_size, spec.body_font, spec.ink_rgb, spec.line_height
+                    )
+
+    section_renderers = {
+        "education": render_education,
+        "experience": render_experience,
+        "projects": render_projects,
+        "skills": render_skills,
+        "certifications": render_certifications,
+        "interests": render_interests,
+        "additional_sections": render_additional,
+    }
+    order = [k for k in profile.section_order if k in section_renderers]
+    for default_key in ("education", "experience", "projects", "skills", "certifications", "interests", "additional_sections"):
+        if default_key not in order:
+            order.append(default_key)
+    for key in order:
+        section_renderers[key]()
 
     return canvas.build_bytes()

@@ -56,9 +56,15 @@ function defaultState() {
     links: "",
     summary: "",
     skills: "",
-    experience: [{ role: "", company: "", duration: "", bulletsText: "" }],
-    projects: [{ name: "", tech: "", bulletsText: "" }],
+    skill_categories: {},
+    experience: [{ role: "", company: "", location: "", duration: "", bulletsText: "" }],
+    projects: [{ name: "", tech: "", year: "", type: "", learning_outcomes: "", links: "", bulletsText: "" }],
     education: [{ degree: "", institution: "", year: "", details: "" }],
+    certifications: [],
+    hobbies: "",
+    interests: "",
+    additional_sections: [],
+    section_order: [],
     job_description: "",
     tailoredResult: null,
   };
@@ -73,9 +79,13 @@ function loadDraft() {
     return {
       ...base,
       ...parsed,
+      skill_categories: parsed.skill_categories && typeof parsed.skill_categories === "object" ? parsed.skill_categories : {},
       experience: Array.isArray(parsed.experience) && parsed.experience.length ? parsed.experience : base.experience,
       projects: Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : base.projects,
       education: Array.isArray(parsed.education) && parsed.education.length ? parsed.education : base.education,
+      certifications: Array.isArray(parsed.certifications) ? parsed.certifications : [],
+      additional_sections: Array.isArray(parsed.additional_sections) ? parsed.additional_sections : [],
+      section_order: Array.isArray(parsed.section_order) ? parsed.section_order : [],
     };
   } catch {
     return base;
@@ -117,6 +127,8 @@ const els = {
   resetDraftBtn: document.querySelector("#reset-draft-btn"),
   importFile: document.querySelector("#import-resume-file"),
   importBtn: document.querySelector("#import-resume-btn"),
+  pasteResumeText: document.querySelector("#paste-resume-text"),
+  importTextBtn: document.querySelector("#import-text-btn"),
   importFeedback: document.querySelector("#import-feedback"),
   fullName: document.querySelector("#full-name"),
   fullNameError: document.querySelector("#full-name-error"),
@@ -128,12 +140,19 @@ const els = {
   links: document.querySelector("#links"),
   summary: document.querySelector("#summary"),
   skills: document.querySelector("#skills"),
+  skillCategoriesPreview: document.querySelector("#skill-categories-preview"),
   expList: document.querySelector("#experience-list"),
   projList: document.querySelector("#projects-list"),
   eduList: document.querySelector("#education-list"),
+  certList: document.querySelector("#certifications-list"),
+  additionalList: document.querySelector("#additional-list"),
+  hobbies: document.querySelector("#hobbies"),
+  interests: document.querySelector("#interests"),
   addExpBtn: document.querySelector("#add-experience-btn"),
   addProjBtn: document.querySelector("#add-project-btn"),
   addEduBtn: document.querySelector("#add-education-btn"),
+  addCertBtn: document.querySelector("#add-certification-btn"),
+  addAdditionalBtn: document.querySelector("#add-additional-btn"),
   step1Next: document.querySelector("#step-1-next"),
   builderJd: document.querySelector("#builder-jd"),
   builderJdCount: document.querySelector("#builder-jd-count"),
@@ -246,10 +265,11 @@ function splitLines(text) {
 function buildProfilePayload({ useTailoredCopy = false } = {}) {
   const tailored = useTailoredCopy && state.useTailored ? state.tailoredResult : null;
   const rawExperience = state.experience
-    .filter((item) => item.role.trim() && item.company.trim())
+    .filter((item) => item.role.trim() || item.company.trim() || splitLines(item.bulletsText).length)
     .map((item) => ({
-      role: item.role.trim(),
-      company: item.company.trim(),
+      role: item.role.trim() || "Experience",
+      company: item.company.trim() || "Organization",
+      location: (item.location || "").trim(),
       duration: item.duration.trim(),
       bullets: splitLines(item.bulletsText),
     }));
@@ -259,17 +279,49 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
     .map((item) => ({
       name: item.name.trim(),
       tech: item.tech.trim(),
+      year: (item.year || "").trim(),
+      type: (item.type || "").trim(),
+      learning_outcomes: String(item.learning_outcomes || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      links: String(item.links || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
       bullets: splitLines(item.bulletsText),
     }));
 
   const education = state.education
-    .filter((item) => item.degree.trim() && item.institution.trim())
+    .filter((item) => item.degree.trim() || item.institution.trim())
     .map((item) => ({
-      degree: item.degree.trim(),
-      institution: item.institution.trim(),
+      degree: item.degree.trim() || item.institution.trim(),
+      institution: item.institution.trim() || item.degree.trim(),
       year: item.year.trim(),
       details: item.details.trim(),
     }));
+
+  const certifications = (state.certifications || [])
+    .filter((item) => item.name && item.name.trim())
+    .map((item) => ({
+      name: item.name.trim(),
+      issuer: (item.issuer || "").trim(),
+      date: (item.date || "").trim(),
+      credential_id: (item.credential_id || "").trim(),
+    }));
+
+  const additionalSections = (state.additional_sections || [])
+    .filter((item) => item.heading && item.heading.trim() && splitLines(item.contentText).length)
+    .map((item) => ({
+      heading: item.heading.trim(),
+      content: splitLines(item.contentText),
+    }));
+
+  const flatSkills = state.skills
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 80);
 
   return {
     full_name: state.full_name.trim(),
@@ -281,13 +333,10 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
-      .slice(0, 5),
+      .slice(0, 8),
     summary: tailored ? tailored.tailored_summary : state.summary.trim(),
-    skills: state.skills
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 40),
+    skills: flatSkills,
+    skill_categories: state.skill_categories || {},
     experience:
       tailored &&
       Array.isArray(tailored.tailored_experience) &&
@@ -301,6 +350,17 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
         ? tailored.tailored_projects
         : rawProjects,
     education,
+    certifications,
+    hobbies: String(state.hobbies || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    interests: String(state.interests || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    additional_sections: additionalSections,
+    section_order: Array.isArray(state.section_order) ? state.section_order : [],
     template: state.template || "classic",
   };
 }
@@ -385,16 +445,20 @@ function renderRepeaters() {
           </div>
           <div class="field">
             <label for="exp-company-${idx}">Company</label>
-            <input id="exp-company-${idx}" type="text" data-group="experience" data-index="${idx}" data-field="company" value="${escapeHtml(item.company)}" maxlength="120" placeholder="Acme Tech" />
+            <input id="exp-company-${idx}" type="text" data-group="experience" data-index="${idx}" data-field="company" value="${escapeHtml(item.company)}" maxlength="160" placeholder="Acme Tech" />
+          </div>
+          <div class="field">
+            <label for="exp-location-${idx}">Location</label>
+            <input id="exp-location-${idx}" type="text" data-group="experience" data-index="${idx}" data-field="location" value="${escapeHtml(item.location || "")}" maxlength="120" placeholder="Hyderabad, Telangana" />
           </div>
           <div class="field">
             <label for="exp-duration-${idx}">Dates / Duration</label>
-            <input id="exp-duration-${idx}" type="text" data-group="experience" data-index="${idx}" data-field="duration" value="${escapeHtml(item.duration)}" maxlength="80" placeholder="May 2025 - Aug 2025" />
+            <input id="exp-duration-${idx}" type="text" data-group="experience" data-index="${idx}" data-field="duration" value="${escapeHtml(item.duration)}" maxlength="80" placeholder="Jun 2024 - Jul 2024" />
           </div>
         </div>
         <div class="field">
           <label for="exp-bullets-${idx}">Accomplishments (one bullet per line)</label>
-          <textarea id="exp-bullets-${idx}" rows="3" data-group="experience" data-index="${idx}" data-field="bulletsText" placeholder="Built FastAPI REST endpoints serving 5k daily requests&#10;Reduced query latency by 35% using PostgreSQL indexes">${escapeHtml(item.bulletsText)}</textarea>
+          <textarea id="exp-bullets-${idx}" rows="3" data-group="experience" data-index="${idx}" data-field="bulletsText" placeholder="Built FastAPI REST endpoints serving 5k daily requests">${escapeHtml(item.bulletsText)}</textarea>
         </div>
       </div>`
     )
@@ -410,17 +474,29 @@ function renderRepeaters() {
         </div>
         <div class="form-grid">
           <div class="field">
-            <label for="proj-name-${idx}">Project Name</label>
-            <input id="proj-name-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="name" value="${escapeHtml(item.name)}" maxlength="120" placeholder="Smart Study Hub" />
+            <label for="proj-name-${idx}">Project Title</label>
+            <input id="proj-name-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="name" value="${escapeHtml(item.name)}" maxlength="240" placeholder="Smart Study Hub" />
           </div>
           <div class="field">
-            <label for="proj-tech-${idx}">Tech Stack</label>
-            <input id="proj-tech-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="tech" value="${escapeHtml(item.tech)}" maxlength="160" placeholder="React, Node.js, PostgreSQL" />
+            <label for="proj-year-${idx}">Year</label>
+            <input id="proj-year-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="year" value="${escapeHtml(item.year || "")}" maxlength="40" placeholder="2025" />
+          </div>
+          <div class="field">
+            <label for="proj-type-${idx}">Type</label>
+            <input id="proj-type-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="type" value="${escapeHtml(item.type || "")}" maxlength="100" placeholder="Final Year / Academic Project" />
+          </div>
+          <div class="field">
+            <label for="proj-tech-${idx}">Learning Outcomes / Tech Stack</label>
+            <input id="proj-tech-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="learning_outcomes" value="${escapeHtml(item.learning_outcomes || item.tech || "")}" maxlength="300" placeholder="CATIA V5, Python, MATLAB" />
           </div>
         </div>
         <div class="field">
+          <label for="proj-links-${idx}">Project / Journal Links (comma-separated)</label>
+          <input id="proj-links-${idx}" type="text" data-group="projects" data-index="${idx}" data-field="links" value="${escapeHtml(item.links || "")}" maxlength="300" placeholder="https://..." />
+        </div>
+        <div class="field">
           <label for="proj-bullets-${idx}">Highlights (one bullet per line)</label>
-          <textarea id="proj-bullets-${idx}" rows="3" data-group="projects" data-index="${idx}" data-field="bulletsText" placeholder="Implemented JWT auth and chunked uploads up to 100 MB">${escapeHtml(item.bulletsText)}</textarea>
+          <textarea id="proj-bullets-${idx}" rows="3" data-group="projects" data-index="${idx}" data-field="bulletsText" placeholder="Implemented JWT auth and chunked uploads">${escapeHtml(item.bulletsText)}</textarea>
         </div>
       </div>`
     )
@@ -436,25 +512,79 @@ function renderRepeaters() {
         </div>
         <div class="form-grid">
           <div class="field">
-            <label for="edu-degree-${idx}">Degree / Program</label>
-            <input id="edu-degree-${idx}" type="text" data-group="education" data-index="${idx}" data-field="degree" value="${escapeHtml(item.degree)}" maxlength="140" placeholder="B.Tech in Computer Science" />
+            <label for="edu-degree-${idx}">Degree / Course</label>
+            <input id="edu-degree-${idx}" type="text" data-group="education" data-index="${idx}" data-field="degree" value="${escapeHtml(item.degree)}" maxlength="160" placeholder="B.Tech in Mechanical Engineering" />
           </div>
           <div class="field">
             <label for="edu-inst-${idx}">Institution</label>
-            <input id="edu-inst-${idx}" type="text" data-group="education" data-index="${idx}" data-field="institution" value="${escapeHtml(item.institution)}" maxlength="140" placeholder="ABC Institute of Technology" />
+            <input id="edu-inst-${idx}" type="text" data-group="education" data-index="${idx}" data-field="institution" value="${escapeHtml(item.institution)}" maxlength="160" placeholder="GMR Institute of Technology" />
           </div>
           <div class="field">
-            <label for="edu-year-${idx}">Graduation Year</label>
-            <input id="edu-year-${idx}" type="text" data-group="education" data-index="${idx}" data-field="year" value="${escapeHtml(item.year)}" maxlength="40" placeholder="2026" />
+            <label for="edu-year-${idx}">Start – End Year</label>
+            <input id="edu-year-${idx}" type="text" data-group="education" data-index="${idx}" data-field="year" value="${escapeHtml(item.year)}" maxlength="60" placeholder="2022 - 2026" />
           </div>
           <div class="field">
-            <label for="edu-details-${idx}">GPA / Honors (optional)</label>
-            <input id="edu-details-${idx}" type="text" data-group="education" data-index="${idx}" data-field="details" value="${escapeHtml(item.details)}" maxlength="200" placeholder="CGPA: 8.7/10" />
+            <label for="edu-details-${idx}">CGPA / Percentage</label>
+            <input id="edu-details-${idx}" type="text" data-group="education" data-index="${idx}" data-field="details" value="${escapeHtml(item.details)}" maxlength="200" placeholder="CGPA: 7.75 / 10" />
           </div>
         </div>
       </div>`
     )
     .join("");
+
+  if (els.certList) {
+    els.certList.innerHTML = (state.certifications || [])
+      .map(
+        (item, idx) => `
+        <div class="entry-card">
+          <div class="entry-head">
+            <strong>Certification #${idx + 1}</strong>
+            <button type="button" class="btn btn-danger btn-sm remove-cert" data-index="${idx}" aria-label="Remove certification ${idx + 1}">Remove</button>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="cert-name-${idx}">Certification Name</label>
+              <input id="cert-name-${idx}" type="text" data-group="certifications" data-index="${idx}" data-field="name" value="${escapeHtml(item.name)}" maxlength="200" />
+            </div>
+            <div class="field">
+              <label for="cert-issuer-${idx}">Issuer</label>
+              <input id="cert-issuer-${idx}" type="text" data-group="certifications" data-index="${idx}" data-field="issuer" value="${escapeHtml(item.issuer)}" maxlength="160" />
+            </div>
+            <div class="field">
+              <label for="cert-date-${idx}">Date</label>
+              <input id="cert-date-${idx}" type="text" data-group="certifications" data-index="${idx}" data-field="date" value="${escapeHtml(item.date)}" maxlength="60" />
+            </div>
+            <div class="field">
+              <label for="cert-id-${idx}">Credential ID</label>
+              <input id="cert-id-${idx}" type="text" data-group="certifications" data-index="${idx}" data-field="credential_id" value="${escapeHtml(item.credential_id)}" maxlength="120" />
+            </div>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
+  if (els.additionalList) {
+    els.additionalList.innerHTML = (state.additional_sections || [])
+      .map(
+        (item, idx) => `
+        <div class="entry-card">
+          <div class="entry-head">
+            <strong>Section #${idx + 1}</strong>
+            <button type="button" class="btn btn-danger btn-sm remove-add" data-index="${idx}" aria-label="Remove section ${idx + 1}">Remove</button>
+          </div>
+          <div class="field">
+            <label for="add-head-${idx}">Section Heading</label>
+            <input id="add-head-${idx}" type="text" data-group="additional_sections" data-index="${idx}" data-field="heading" value="${escapeHtml(item.heading)}" maxlength="80" placeholder="Achievements" />
+          </div>
+          <div class="field">
+            <label for="add-body-${idx}">Items (one per line)</label>
+            <textarea id="add-body-${idx}" rows="3" data-group="additional_sections" data-index="${idx}" data-field="contentText">${escapeHtml(item.contentText)}</textarea>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
 }
 
 function hydrateBuilderInputs() {
@@ -466,6 +596,14 @@ function hydrateBuilderInputs() {
   els.links.value = state.links;
   els.summary.value = state.summary;
   els.skills.value = state.skills;
+  if (els.hobbies) els.hobbies.value = state.hobbies || "";
+  if (els.interests) els.interests.value = state.interests || "";
+  if (els.skillCategoriesPreview) {
+    const entries = Object.entries(state.skill_categories || {}).filter(([, v]) => v?.length);
+    els.skillCategoriesPreview.textContent = entries.length
+      ? "Preserved skill categories: " + entries.map(([k, v]) => `${k} (${v.length})`).join(", ")
+      : "";
+  }
   els.builderJd.value = state.job_description;
   els.builderJdCount.textContent = `${state.job_description.length} / 12,000`;
   renderRepeaters();
@@ -518,81 +656,203 @@ function updateTemplateButtons() {
 }
 
 function buildResumeMarkup(profile) {
-  const contacts = [profile.email, profile.phone, profile.location, ...profile.links]
+  const contactTokens = [profile.email, profile.phone, profile.location]
     .filter(Boolean)
-    .map(escapeHtml)
-    .join(" &middot; ");
+    .map(escapeHtml);
+  (profile.links || []).forEach((url) => {
+    const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    contactTokens.push(
+      `<a class="resume-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`
+    );
+  });
+  const contacts = contactTokens.join(" &middot; ");
 
-  const experienceHtml = profile.experience.length
-    ? `<section>
-        <h3>Experience</h3>
-        ${profile.experience
-          .map(
-            (exp) => `
-          <div class="resume-entry">
-            <div class="resume-entry-title">
-              <span>${escapeHtml(exp.role)} &ndash; ${escapeHtml(exp.company)}</span>
-              <span>${escapeHtml(exp.duration)}</span>
-            </div>
-            ${
-              exp.bullets?.length
-                ? `<ul>${exp.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
-                : ""
-            }
-          </div>`
-          )
-          .join("")}
-      </section>`
-    : "";
+  const renderSummary = () =>
+    profile.summary
+      ? `<section><h3>Summary</h3><p>${escapeHtml(profile.summary)}</p></section>`
+      : "";
 
-  const projectsHtml = profile.projects.length
-    ? `<section>
-        <h3>Projects</h3>
-        ${profile.projects
-          .map(
-            (proj) => `
-          <div class="resume-entry">
-            <div class="resume-entry-title">
-              <span>${escapeHtml(proj.name)}${proj.tech ? ` (${escapeHtml(proj.tech)})` : ""}</span>
-            </div>
-            ${
-              proj.bullets?.length
-                ? `<ul>${proj.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
-                : ""
-            }
-          </div>`
-          )
-          .join("")}
-      </section>`
-    : "";
+  const renderEducation = () =>
+    profile.education.length
+      ? `<section>
+          <h3>Education</h3>
+          ${profile.education
+            .map(
+              (edu) => `
+            <div class="resume-entry">
+              <div class="resume-entry-title">
+                <span>${escapeHtml(edu.institution)}</span>
+                <span>${escapeHtml(edu.year)}</span>
+              </div>
+              <div class="resume-entry-title" style="font-weight: 500;">
+                <span>${escapeHtml(edu.degree)}</span>
+                <span>${escapeHtml(edu.details)}</span>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </section>`
+      : "";
 
-  const educationHtml = profile.education.length
-    ? `<section>
-        <h3>Education</h3>
-        ${profile.education
-          .map(
-            (edu) => `
-          <div class="resume-entry">
-            <div class="resume-entry-title">
-              <span>${escapeHtml(edu.degree)} &ndash; ${escapeHtml(edu.institution)}</span>
-              <span>${escapeHtml(edu.year)}</span>
-            </div>
-            ${edu.details ? `<p class="muted">${escapeHtml(edu.details)}</p>` : ""}
-          </div>`
-          )
-          .join("")}
-      </section>`
-    : "";
+  const renderExperience = () =>
+    profile.experience.length
+      ? `<section>
+          <h3>Experience</h3>
+          ${profile.experience
+            .map(
+              (exp) => `
+            <div class="resume-entry">
+              <div class="resume-entry-title">
+                <span>${escapeHtml(exp.company)}</span>
+                <span>${escapeHtml(exp.duration)}</span>
+              </div>
+              <div class="resume-entry-title" style="font-weight: 500;">
+                <span>${escapeHtml(exp.role)}</span>
+                <span class="muted">${escapeHtml(exp.location || "")}</span>
+              </div>
+              ${
+                exp.bullets?.length
+                  ? `<ul>${exp.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
+                  : ""
+              }
+            </div>`
+            )
+            .join("")}
+        </section>`
+      : "";
+
+  const renderProjects = () =>
+    profile.projects.length
+      ? `<section>
+          <h3>Projects</h3>
+          ${profile.projects
+            .map((proj) => {
+              const outcomes = (proj.learning_outcomes || []).filter(Boolean);
+              const links = (proj.links || []).filter(Boolean);
+              const metaLine = [proj.type, proj.tech].filter(Boolean).join(" &middot; ");
+              return `
+            <div class="resume-entry">
+              <div class="resume-entry-title">
+                <span>${escapeHtml(proj.name)}</span>
+                <span>${escapeHtml(proj.year || "")}</span>
+              </div>
+              ${metaLine ? `<p class="muted">${escapeHtml(metaLine)}</p>` : ""}
+              ${
+                proj.bullets?.length
+                  ? `<ul>${proj.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
+                  : ""
+              }
+              ${
+                outcomes.length
+                  ? `<p><strong>Learning Outcomes:</strong> ${escapeHtml(outcomes.join(", "))}</p>`
+                  : ""
+              }
+              ${
+                links.length
+                  ? `<p><strong>Links:</strong> ${links
+                      .map((u) => {
+                        const href = /^https?:\/\//i.test(u) ? u : `https://${u}`;
+                        return `<a class="resume-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(u)}</a>`;
+                      })
+                      .join(", ")}</p>`
+                  : ""
+              }
+            </div>`;
+            })
+            .join("")}
+        </section>`
+      : "";
+
+  const renderSkills = () => {
+    const catEntries = Object.entries(profile.skill_categories || {}).filter(([, vals]) => vals?.length);
+    if (catEntries.length) {
+      return `<section>
+        <h3>Skills</h3>
+        <ul>
+          ${catEntries
+            .map(
+              ([cat, vals]) =>
+                `<li><strong>${escapeHtml(cat)}:</strong> ${escapeHtml(vals.join(", "))}</li>`
+            )
+            .join("")}
+        </ul>
+      </section>`;
+    }
+    return profile.skills.length
+      ? `<section><h3>Skills</h3><p>${escapeHtml(profile.skills.join(", "))}</p></section>`
+      : "";
+  };
+
+  const renderCertifications = () =>
+    profile.certifications?.length
+      ? `<section>
+          <h3>Certifications</h3>
+          ${profile.certifications
+            .map(
+              (cert) => `
+            <div class="resume-entry">
+              <div class="resume-entry-title">
+                <span>${escapeHtml(cert.name)}</span>
+                <span>${escapeHtml(cert.date)}</span>
+              </div>
+              ${
+                cert.issuer || cert.credential_id
+                  ? `<p class="muted">${escapeHtml(cert.issuer)}${
+                      cert.issuer && cert.credential_id ? " &middot; " : ""
+                    }${cert.credential_id ? `Credential ID: ${escapeHtml(cert.credential_id)}` : ""}</p>`
+                  : ""
+              }
+            </div>`
+            )
+            .join("")}
+        </section>`
+      : "";
+
+  const renderInterests = () =>
+    profile.hobbies?.length || profile.interests?.length
+      ? `<section>
+          <h3>Hobbies &amp; Interests</h3>
+          ${profile.hobbies?.length ? `<p><strong>Hobbies:</strong> ${escapeHtml(profile.hobbies.join(", "))}</p>` : ""}
+          ${profile.interests?.length ? `<p><strong>Interests:</strong> ${escapeHtml(profile.interests.join(", "))}</p>` : ""}
+        </section>`
+      : "";
+
+  const renderAdditional = () =>
+    (profile.additional_sections || [])
+      .filter((sec) => sec.content?.length)
+      .map(
+        (sec) => `
+        <section>
+          <h3>${escapeHtml(sec.heading)}</h3>
+          <ul>${sec.content.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        </section>`
+      )
+      .join("");
+
+  const sectionMap = {
+    summary: renderSummary,
+    education: renderEducation,
+    experience: renderExperience,
+    projects: renderProjects,
+    skills: renderSkills,
+    certifications: renderCertifications,
+    interests: renderInterests,
+    additional_sections: renderAdditional,
+  };
+
+  const order = [];
+  (profile.section_order || []).forEach((k) => {
+    if (sectionMap[k] && !order.includes(k)) order.push(k);
+  });
+  Object.keys(sectionMap).forEach((k) => {
+    if (!order.includes(k)) order.push(k);
+  });
 
   return `
     <h2 class="resume-name">${escapeHtml(profile.full_name || "Your Name")}</h2>
     ${profile.headline ? `<p class="resume-headline">${escapeHtml(profile.headline)}</p>` : ""}
     ${contacts ? `<p class="resume-contact">${contacts}</p>` : ""}
-    ${profile.summary ? `<section><h3>Professional Summary</h3><p>${escapeHtml(profile.summary)}</p></section>` : ""}
-    ${profile.skills.length ? `<section><h3>Skills</h3><p>${escapeHtml(profile.skills.join(", "))}</p></section>` : ""}
-    ${experienceHtml}
-    ${projectsHtml}
-    ${educationHtml}
+    ${order.map((k) => sectionMap[k]()).join("")}
   `;
 }
 
@@ -633,9 +893,15 @@ els.navLinks.forEach((btn) => {
   [els.links, "links"],
   [els.summary, "summary"],
   [els.skills, "skills"],
-].forEach(([el, key]) => {
+  [els.hobbies, "hobbies"],
+  [els.interests, "interests"],
+].filter(([el]) => Boolean(el)).forEach(([el, key]) => {
   el.addEventListener("input", () => {
     state[key] = el.value;
+    if (key === "skills") {
+      state.skill_categories = {};
+      if (els.skillCategoriesPreview) els.skillCategoriesPreview.textContent = "";
+    }
     persistDraft();
     renderPreview();
   });
@@ -680,26 +946,50 @@ document.addEventListener("click", (event) => {
     renderRepeaters();
     persistDraft();
     renderPreview();
+  } else if (btn.classList.contains("remove-cert")) {
+    state.certifications.splice(idx, 1);
+    renderRepeaters();
+    persistDraft();
+    renderPreview();
+  } else if (btn.classList.contains("remove-add")) {
+    state.additional_sections.splice(idx, 1);
+    renderRepeaters();
+    persistDraft();
+    renderPreview();
   }
 });
 
 els.addExpBtn.addEventListener("click", () => {
-  if (state.experience.length >= 10) return;
-  state.experience.push({ role: "", company: "", duration: "", bulletsText: "" });
+  if (state.experience.length >= 15) return;
+  state.experience.push({ role: "", company: "", location: "", duration: "", bulletsText: "" });
   renderRepeaters();
   persistDraft();
 });
 
 els.addProjBtn.addEventListener("click", () => {
-  if (state.projects.length >= 10) return;
-  state.projects.push({ name: "", tech: "", bulletsText: "" });
+  if (state.projects.length >= 15) return;
+  state.projects.push({ name: "", tech: "", year: "", type: "", learning_outcomes: "", links: "", bulletsText: "" });
   renderRepeaters();
   persistDraft();
 });
 
 els.addEduBtn.addEventListener("click", () => {
-  if (state.education.length >= 6) return;
+  if (state.education.length >= 8) return;
   state.education.push({ degree: "", institution: "", year: "", details: "" });
+  renderRepeaters();
+  persistDraft();
+});
+
+els.addCertBtn?.addEventListener("click", () => {
+  if (state.certifications.length >= 20) return;
+  state.certifications.push({ name: "", issuer: "", date: "", credential_id: "" });
+  renderRepeaters();
+  persistDraft();
+});
+
+els.addAdditionalBtn?.addEventListener("click", () => {
+  if (state.additional_sections.length >= 15) return;
+  state.additional_sections.push({ heading: "", contentText: "" });
   renderRepeaters();
   persistDraft();
 });
@@ -756,14 +1046,92 @@ els.resetDraftBtn.addEventListener("click", () => {
   showAlert("Draft cleared.", true);
 });
 
+function applyImportedResume(payload) {
+  const contact = payload.contact || {};
+  const importedLinks = [
+    contact.linkedin,
+    contact.github,
+    ...(Array.isArray(contact.links) ? contact.links : []),
+  ]
+    .filter(Boolean)
+    .filter((v, idx, arr) => arr.indexOf(v) === idx);
+
+  const eduList = Array.isArray(payload.education) && payload.education.length
+    ? payload.education.map((edu) => ({
+        degree: edu.degree || "",
+        institution: edu.institution || "",
+        year: [edu.start, edu.end].filter(Boolean).join(" - "),
+        details: edu.score || "",
+      }))
+    : defaultState().education;
+
+  const expList = Array.isArray(payload.experience) && payload.experience.length
+    ? payload.experience.map((exp) => ({
+        role: exp.role || "",
+        company: exp.company || "",
+        location: exp.location || "",
+        duration: [exp.start, exp.end].filter(Boolean).join(" - "),
+        bulletsText: Array.isArray(exp.bullets) ? exp.bullets.join("\n") : "",
+      }))
+    : defaultState().experience;
+
+  const projList = Array.isArray(payload.projects) && payload.projects.length
+    ? payload.projects.map((proj) => ({
+        name: proj.title || "",
+        tech: "",
+        year: proj.year || "",
+        type: proj.type || "",
+        learning_outcomes: Array.isArray(proj.learning_outcomes) ? proj.learning_outcomes.join(", ") : "",
+        links: Array.isArray(proj.links) ? proj.links.join(", ") : "",
+        bulletsText: Array.isArray(proj.bullets) ? proj.bullets.join("\n") : "",
+      }))
+    : defaultState().projects;
+
+  const skillsObj = payload.skills || {};
+  const flatSkills = Array.isArray(skillsObj.all) ? skillsObj.all : [];
+  const skillCats = skillsObj.categories && typeof skillsObj.categories === "object" ? skillsObj.categories : {};
+  const interestsObj = payload.interests || {};
+
+  state = {
+    ...defaultState(),
+    template: state.template,
+    full_name: payload.name || "",
+    email: contact.email || "",
+    phone: contact.phone || "",
+    location: contact.location || "",
+    links: importedLinks.join(", "),
+    summary: payload.summary || "",
+    skills: flatSkills.join(", "),
+    skill_categories: skillCats,
+    experience: expList,
+    projects: projList,
+    education: eduList,
+    certifications: Array.isArray(payload.certifications) ? payload.certifications : [],
+    hobbies: Array.isArray(interestsObj.hobbies) ? interestsObj.hobbies.join(", ") : "",
+    interests: Array.isArray(interestsObj.interests) ? interestsObj.interests.join(", ") : "",
+    additional_sections: Array.isArray(payload.additional_sections)
+      ? payload.additional_sections.map((sec) => ({
+          heading: sec.heading || "",
+          contentText: Array.isArray(sec.content) ? sec.content.join("\n") : "",
+        }))
+      : [],
+    section_order: Array.isArray(payload.section_order) ? payload.section_order : [],
+    tailoredResult: null,
+    useTailored: false,
+  };
+
+  hydrateBuilderInputs();
+  persistDraft();
+}
+
 els.importBtn.addEventListener("click", async () => {
   const file = els.importFile.files?.[0];
   if (!file) {
-    els.importFeedback.textContent = "Select a .pdf or .txt file first.";
+    els.importFeedback.textContent = "Select a .docx, .pdf, or .txt file first.";
     return;
   }
   els.importBtn.disabled = true;
-  els.importFeedback.textContent = "Reading file...";
+  els.importFeedback.textContent = "Extracting all sections...";
   try {
     const formData = new FormData();
     formData.append("resume", file);
@@ -773,29 +1141,43 @@ els.importBtn.addEventListener("click", async () => {
     });
     const payload = await safeParseJson(response);
     if (!response.ok) {
-      els.importFeedback.textContent = payload.detail || "Could not import resume text.";
+      els.importFeedback.textContent = payload.detail || "Could not import resume.";
       return;
     }
-    if (payload.full_name && !state.full_name) state.full_name = payload.full_name;
-    if (payload.email && !state.email) state.email = payload.email;
-    if (payload.phone && !state.phone) state.phone = payload.phone;
-    if (Array.isArray(payload.skills) && payload.skills.length) {
-      const merged = new Set([
-        ...state.skills.split(",").map((s) => s.trim()).filter(Boolean),
-        ...payload.skills,
-      ]);
-      state.skills = [...merged].join(", ");
-    }
-    if (!state.summary && payload.raw_text) {
-      state.summary = payload.raw_text.slice(0, 600);
-    }
-    hydrateBuilderInputs();
-    persistDraft();
-    els.importFeedback.textContent = "Imported contact info, detected skills, and summary snippet into Step 1.";
+    applyImportedResume(payload);
+    els.importFeedback.textContent = "Imported all sections faithfully into Step 1 and the Live Preview.";
   } catch {
     els.importFeedback.textContent = "Network error while reading file.";
   } finally {
     els.importBtn.disabled = false;
+  }
+});
+
+els.importTextBtn?.addEventListener("click", async () => {
+  const rawText = els.pasteResumeText?.value?.trim() || "";
+  if (rawText.length < 20) {
+    els.importFeedback.textContent = "Paste at least 20 characters of resume text.";
+    return;
+  }
+  els.importTextBtn.disabled = true;
+  els.importFeedback.textContent = "Parsing pasted resume...";
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/parse-resume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ raw_text: rawText }),
+    });
+    const payload = await safeParseJson(response);
+    if (!response.ok) {
+      els.importFeedback.textContent = payload.detail || "Could not parse pasted text.";
+      return;
+    }
+    applyImportedResume(payload);
+    els.importFeedback.textContent = "Imported all sections from pasted text into Step 1 and the Live Preview.";
+  } catch {
+    els.importFeedback.textContent = "Network error while parsing text.";
+  } finally {
+    els.importTextBtn.disabled = false;
   }
 });
 

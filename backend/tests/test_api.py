@@ -457,14 +457,14 @@ def test_parse_uploaded_resume_extracts_contact_and_skills(client):
         files={
             "resume": (
                 "cv.txt",
-                b"Alex Student\nalex@example.com\nSkills: Python, FastAPI, React, Docker, PostgreSQL",
+                b"Alex Student\nalex@example.com\nSKILLS\nProgramming: Python, FastAPI, React, Docker, PostgreSQL",
                 "text/plain",
             )
         },
     )
     assert res.status_code == 200
     data = res.json()
-    assert data["full_name"] == "Alex Student"
-    assert data["email"] == "alex@example.com"
-    assert "Python" in data["skills"]
-    assert "React" in data["skills"]
+    assert data["name"] == "Alex Student"
+    assert data["contact"]["email"] == "alex@example.com"
+    assert "Python" in data["skills"]["all"]
+    assert "React" in data["skills"]["all"]
