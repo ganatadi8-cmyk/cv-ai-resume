@@ -183,6 +183,7 @@ const els = {
   improveConflicts: document.querySelector("#improve-conflicts"),
   tailorInsights: document.querySelector("#tailor-insights"),
   diffReviewPanel: document.querySelector("#diff-review-panel"),
+  diffBulkActions: document.querySelector("#diff-bulk-actions"),
   changesDiffList: document.querySelector("#changes-diff-list"),
   acceptAllBtn: document.querySelector("#accept-all-btn"),
   rejectAllBtn: document.querySelector("#reject-all-btn"),
@@ -324,8 +325,8 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
   const education = state.education
     .filter((item) => item.degree.trim() || item.institution.trim())
     .map((item) => ({
-      degree: item.degree.trim() || item.institution.trim(),
-      institution: item.institution.trim() || item.degree.trim(),
+      degree: item.degree.trim(),
+      institution: item.institution.trim(),
       year: item.year.trim(),
       details: item.details.trim(),
     }));
@@ -676,6 +677,9 @@ function hydrateBuilderInputs() {
 
 function renderTailorInsights() {
   const imp = state.improveResult;
+  if (els.step2Skip) {
+    els.step2Skip.textContent = imp ? "Continue to Preview →" : "Skip AI & Preview";
+  }
   if (imp) {
     const conflicts = [...(imp.conflicts || [])];
     (imp.validation_warnings || []).forEach((w) =>
@@ -714,6 +718,7 @@ function renderTailorInsights() {
 
     const changes = imp.changes || [];
     if (changes.length) {
+      els.diffBulkActions?.classList.remove("hidden");
       els.changesDiffList.innerHTML = changes
         .map((ch) => {
           const accepted = state.acceptedChanges[ch.id] !== false;
@@ -749,7 +754,8 @@ function renderTailorInsights() {
         .join("");
       els.diffReviewPanel.classList.remove("hidden");
     } else {
-      els.changesDiffList.innerHTML = `<p class="muted">No wording rewrites were applied.</p>`;
+      els.diffBulkActions?.classList.add("hidden");
+      els.changesDiffList.innerHTML = `<p class="muted">No wording rewrites were needed — your bullets already match the criteria cleanly.</p>`;
       els.diffReviewPanel.classList.remove("hidden");
     }
 
@@ -1358,7 +1364,9 @@ els.quickPreviewBtn?.addEventListener("click", () => goToStep(3));
 els.step1Next.addEventListener("click", () => goToStep(2));
 els.step2Prev.addEventListener("click", () => goToStep(1));
 els.step2Skip.addEventListener("click", () => {
-  state.useTailored = false;
+  if (!state.improveResult) {
+    state.useTailored = false;
+  }
   goToStep(3);
 });
 els.step3Prev.addEventListener("click", () => goToStep(2));

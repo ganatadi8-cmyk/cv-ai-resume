@@ -80,8 +80,8 @@ class ProjectInput(BaseModel):
 
 
 class EducationInput(BaseModel):
-    degree: str = Field(..., min_length=1, max_length=160)
-    institution: str = Field(..., min_length=1, max_length=160)
+    degree: str = Field(default="", max_length=160)
+    institution: str = Field(default="", max_length=160)
     year: str = Field(default="", max_length=60)
     details: str = Field(default="", max_length=200)
 

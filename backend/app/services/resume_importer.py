@@ -767,19 +767,34 @@ class ResumeImporter:
     ) -> list[dict[str, str]]:
         entries: list[dict[str, str]] = []
         idx = 0
+        degree_hint_re = re.compile(
+            r"\b(?:b\.?\s*tech|m\.?\s*tech|b\.?\s*e|m\.?\s*e|b\.?\s*sc|m\.?\s*sc|bachelor|master|"
+            r"diploma|intermediate|ssc|secondary|high\s+school|class\s+[xiv]+|phd|mba|bca|mca)\b",
+            re.IGNORECASE,
+        )
 
         def extract_left_right(ln: RawLine) -> tuple[str, str]:
             left, right = ln.left or ln.text, ln.right
             if not right:
                 score_m = SCORE_RE.search(left)
                 date_m = DATE_RANGE_RE.search(left)
-                if score_m and left.endswith(score_m.group(0)):
-                    right = score_m.group(0).strip()
-                    left = left[: score_m.start()].strip(" |-")
-                elif date_m:
+                if date_m:
                     right = date_m.group("range").strip()
                     left = left[: date_m.start()].strip(" |-")
+                elif score_m and left.endswith(score_m.group(0)):
+                    right = score_m.group(0).strip()
+                    left = left[: score_m.start()].strip(" |-")
             return left.strip(), right.strip()
+
+        def split_degree_and_score(text: str) -> tuple[str, str]:
+            m = SCORE_RE.search(text)
+            if not m:
+                return text.strip(), ""
+            found_score = m.group(0).strip(" ()")
+            deg = (text[: m.start()] + " " + text[m.end() :]).strip()
+            deg = re.sub(r"\(\s*\)", "", deg)
+            deg = re.sub(r"\s*[-–—|]+\s*$", "", deg).strip()
+            return re.sub(r"\s+", " ", deg), found_score
 
         while idx < len(sec_lines):
             ln = sec_lines[idx]
@@ -813,12 +828,21 @@ class ResumeImporter:
             if idx + 1 < len(sec_lines):
                 nxt = sec_lines[idx + 1]
                 left2, right2 = extract_left_right(nxt)
-                if SCORE_RE.search(right2) or (not DATE_RANGE_RE.search(right2) and not score):
+                nxt_has_score = bool(SCORE_RE.search(right2) or SCORE_RE.search(left2))
+                nxt_has_deg = bool(degree_hint_re.search(left2))
+                cur_missing_meta = not (start or end) and not score
+                should_pair = nxt_has_score or nxt_has_deg or cur_missing_meta or (
+                    not DATE_RANGE_RE.search(right2) and not score
+                )
+                if should_pair:
                     consumed.add(nxt.index)
-                    deg = left2
+                    parsed_deg, inline_score = split_degree_and_score(left2)
+                    deg = parsed_deg
                     if SCORE_RE.search(right2):
                         score = right2
-                    elif DATE_RANGE_RE.search(right2) and not (start or end):
+                    elif inline_score:
+                        score = inline_score
+                    if DATE_RANGE_RE.search(right2) and not (start or end):
                         start, end = _split_date_range(right2)
                     idx += 2
                 else:

@@ -232,7 +232,7 @@ async def parse_resume_endpoint(
         }
 
     cache_key = make_cache_key(
-        "parse",
+        "parse_v2",
         {"model": coach.active_model_name("parse"), "text": extracted_text},
     )
     cached = get_cached_json(db, cache_key)
@@ -292,7 +292,7 @@ def improve_resume_endpoint(
     )
 
     cache_key = make_cache_key(
-        "improve",
+        "improve_v2",
         {
             "model": coach.active_model_name("improve"),
             "resume": original_dict,

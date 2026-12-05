@@ -287,3 +287,24 @@ def test_parse_pdf_roundtrip_extracts_all_sections(client):
     assert len(data["education"]) >= 1
     assert len(data["certifications"]) >= 1
     assert "Chess" in data["interests"]["hobbies"]
+
+
+def test_education_pairs_location_and_inline_cgpa_with_dates():
+    imp = ResumeImporter()
+    raw = """
+    Ganapathi Tadi
+    9502571987 | gana@example.com
+    EDUCATION
+    GMR Institute of Technology   Rajam, Andhra Pradesh
+    B.Tech in Information Technology (CGPA: 8.5 / 10)   2024 - 2028
+    Samskara Bharathi Junior College   Sompeta, Andhra Pradesh
+    Intermediate (Class XII) - Percentage: 91.3%   2022 - 2024
+    """
+    res = imp.import_text(raw)
+    assert len(res["education"]) == 2
+    assert res["education"][0]["institution"] == "GMR Institute of Technology"
+    assert res["education"][0]["degree"] == "B.Tech in Information Technology"
+    assert "8.5 / 10" in res["education"][0]["score"]
+    assert res["education"][0]["start"] == "2024"
+    assert res["education"][0]["end"] == "2028"
+    assert "91.3%" in res["education"][1]["score"]

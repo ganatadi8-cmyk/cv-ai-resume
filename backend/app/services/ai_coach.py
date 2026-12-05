@@ -280,8 +280,9 @@ class AICoachService:
         preferred = settings.improve_model if use_gemini else settings.openai_improve_model
 
         base_prompt = (
+            "Today's date is December 2026. Do NOT flag 2024-2026 academic or internship dates as future timeline conflicts.\n\n"
             "Structured resume JSON (every number, date, score, company, role, degree, URL, email, "
-            "phone, credential ID, and skill list is immutable):\n"
+            "phone, credential ID, and skill list MUST stay unchanged):\n"
             f"{json.dumps(original, ensure_ascii=False)}\n\n"
             + (
                 f"Optional Target Job Description:\n{shorten(job_description, width=5000, placeholder=' ...')}\n\n"
@@ -289,8 +290,16 @@ class AICoachService:
                 else "No target job description provided — improve clarity, action verbs, and ATS readability only.\n\n"
             )
             + f"Matched JD skills: {skills.matched_skills}\n"
-            + f"Missing JD skills (NEVER add to improved resume): {skills.missing_skills}\n"
+            + f"Missing JD skills (NEVER add to improved resume): {skills.missing_skills}\n\n"
+            + "Editorial task: Actively improve the wording of summary, experience.bullets, and projects.bullets "
+            "using stronger action verbs, concise ATS-friendly phrasing, and truthful keyword alignment, and list EVERY rewritten item in `changes` with its `reason`.\n"
             + self._improve_json_suffix()
+        )
+
+        has_editable_text = bool(
+            (original.get("summary") or "").strip()
+            or any(exp.get("bullets") for exp in (original.get("experience") or []))
+            or any(proj.get("bullets") for proj in (original.get("projects") or []))
         )
 
         validation_errors: list[str] = []
@@ -298,7 +307,7 @@ class AICoachService:
             prompt = base_prompt
             if attempt == 1 and validation_errors:
                 prompt += (
-                    "\nPrevious output broke factual validation rules. Fix every issue:\n- "
+                    "\nPrevious output had issues to fix:\n- "
                     + "\n- ".join(validation_errors)
                 )
             try:
@@ -307,7 +316,7 @@ class AICoachService:
                     system_prompt=IMPROVE_SYSTEM_PROMPT,
                     user_prompt=prompt,
                     schema=LLMImproveOutput,
-                    temperature=0.2,
+                    temperature=0.25 if attempt == 0 else 0.35,
                     preferred_model=preferred,
                 )
                 improved_dict = model_out.improved.model_dump()
@@ -318,8 +327,17 @@ class AICoachService:
                         improved=improved_dict,
                         llm_changes=model_out.changes,
                     )
+                    if not changes and has_editable_text and attempt == 0:
+                        validation_errors = [
+                            "You returned 0 wording edits (`changes` empty). Rewrite at least summary or existing bullet wording to improve action verbs and clarity while keeping all numbers, dates, and facts intact."
+                        ]
+                        continue
                     for conflict_msg in model_out.conflicts:
-                        if conflict_msg and not any(c["message"] == conflict_msg for c in conflicts):
+                        if not conflict_msg:
+                            continue
+                        if "future" in conflict_msg.lower() and "2026" in conflict_msg:
+                            continue
+                        if not any(c["message"] == conflict_msg for c in conflicts):
                             conflicts.append(
                                 {
                                     "type": "editor_warning",
