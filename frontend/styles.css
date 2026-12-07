@@ -1254,6 +1254,311 @@ textarea {
   color: var(--muted);
 }
 
+/* Clean Resume Analyzer */
+.ra-shell {
+  max-width: 720px;
+  margin: 0 auto 36px;
+  display: grid;
+  gap: 20px;
+}
+
+.ra-header {
+  text-align: center;
+  padding: 12px 0 4px;
+}
+
+.ra-title {
+  margin: 0 0 8px;
+  font-size: clamp(1.85rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.ra-subtitle {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.ra-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: var(--shadow);
+}
+
+.ra-form {
+  display: grid;
+  gap: 18px;
+}
+
+.ra-dropzone {
+  position: relative;
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  padding: 28px 18px;
+  text-align: center;
+  background: var(--surface-muted);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+}
+
+.ra-dropzone:hover,
+.ra-dropzone:focus-visible,
+.ra-dropzone.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.ra-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ra-drop-icon {
+  font-size: 2rem;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.ra-drop-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ra-file-chip {
+  display: inline-block;
+  margin: 12px 0 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--accent-border);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.ra-field {
+  display: grid;
+  gap: 8px;
+}
+
+.ra-label {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ra-textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.ra-textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ra-error {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 600;
+  font-size: 0.98rem;
+}
+
+.ra-submit-btn {
+  width: 100%;
+  min-height: 50px;
+  font-size: 1.08rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 12px;
+}
+
+.ra-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 999px;
+  animation: ra-spin 0.7s linear infinite;
+}
+
+@keyframes ra-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ra-results {
+  display: grid;
+  gap: 16px;
+}
+
+.ra-score-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.ra-ring-wrap {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  flex-shrink: 0;
+}
+
+.ra-ring-svg {
+  width: 120px;
+  height: 120px;
+  transform: rotate(-90deg);
+}
+
+.ra-ring-bg,
+.ra-ring-fg {
+  fill: none;
+  stroke-width: 10;
+}
+
+.ra-ring-bg {
+  stroke: var(--border);
+}
+
+.ra-ring-fg {
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s ease;
+}
+
+.ra-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.ra-score-num {
+  font-size: 2.1rem;
+  font-weight: 800;
+}
+
+.ra-score-max {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.ra-score-meta {
+  display: grid;
+  gap: 4px;
+}
+
+.ra-score-label {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.ra-results-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .ra-results-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.ra-tone-good {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.ra-tone-warn {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.ra-card-heading {
+  margin: 0 0 12px;
+  font-size: 1.12rem;
+}
+
+.ra-list,
+.ra-ordered-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-size: 1.02rem;
+}
+
+.ra-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ra-tag {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.ra-empty-note {
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+
+.ra-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.ra-reset-btn {
+  min-height: 48px;
+  padding: 10px 22px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+.ra-footer-note {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
 @media print {
   body {
     background: #ffffff;

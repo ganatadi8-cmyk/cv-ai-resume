@@ -13,13 +13,17 @@
       ]
     },
     {
-      "source": "/(|index.html|app.js|styles.css|404.html)",
+      "source": "/(|index.html|analyzer.html|app.js|analyzer.js|styles.css|404.html)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
     }
   ],
   "rewrites": [
+    {
+      "source": "/analyzer",
+      "destination": "/analyzer.html"
+    },
     {
       "source": "/api/(.*)",
       "destination": "/api/index.py"

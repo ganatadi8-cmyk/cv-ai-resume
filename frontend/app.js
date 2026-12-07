@@ -131,8 +131,10 @@ const els = {
   ctaSwitchAnalyzer: document.querySelector("#cta-switch-analyzer"),
   tabBuilder: document.querySelector("#tab-builder"),
   tabAnalyzer: document.querySelector("#tab-analyzer"),
+  builderHero: document.querySelector("#builder-hero"),
   builderPanel: document.querySelector("#builder-panel"),
   analyzerPanel: document.querySelector("#analyzer-panel"),
+  siteFooter: document.querySelector("#site-footer"),
   builderAlert: document.querySelector("#builder-alert"),
   progressFill: document.querySelector("#progress-fill"),
   studioLayout: document.querySelector("#studio-layout"),
@@ -202,13 +204,6 @@ const els = {
   downloadStatus: document.querySelector("#download-status"),
   step4Prev: document.querySelector("#step-4-prev"),
   step4Edit: document.querySelector("#step-4-edit"),
-  analyzerForm: document.querySelector("#form"),
-  analyzerFile: document.querySelector("#analyzer-file"),
-  analyzerJd: document.querySelector("#analyzer-jd"),
-  analyzerError: document.querySelector("#analyzer-error"),
-  analyzerSubmitBtn: document.querySelector("#analyzer-submit-btn"),
-  result: document.querySelector("#result"),
-  history: document.querySelector("#history"),
 };
 
 function applyTheme(theme) {
@@ -273,8 +268,10 @@ function showAlert(message, isSuccess = false) {
 
 function switchMode(mode) {
   const isBuilder = mode === "builder";
+  els.builderHero?.classList.toggle("hidden", !isBuilder);
   els.builderPanel.classList.toggle("hidden", !isBuilder);
   els.analyzerPanel.classList.toggle("hidden", isBuilder);
+  els.siteFooter?.classList.toggle("hidden", !isBuilder);
   els.tabBuilder.classList.toggle("is-active", isBuilder);
   els.tabAnalyzer.classList.toggle("is-active", !isBuilder);
   els.tabBuilder.setAttribute("aria-pressed", String(isBuilder));
@@ -678,7 +675,7 @@ function hydrateBuilderInputs() {
 function renderTailorInsights() {
   const imp = state.improveResult;
   if (els.step2Skip) {
-    els.step2Skip.textContent = imp ? "Continue to Preview →" : "Skip AI & Preview";
+    els.step2Skip.textContent = imp ? "Continue →" : "Skip AI";
   }
   if (imp) {
     const conflicts = [...(imp.conflicts || [])];
@@ -687,7 +684,7 @@ function renderTailorInsights() {
     );
     if (conflicts.length) {
       els.improveConflicts.innerHTML = `
-        <strong>Conflicts &amp; Fact-Check Warnings (${conflicts.length})</strong>
+        <strong>Fact-Check Warnings (${conflicts.length})</strong>
         <ul>${conflicts.map((c) => `<li>${escapeHtml(c.message || c)}</li>`).join("")}</ul>
       `;
       els.improveConflicts.classList.remove("hidden");
@@ -709,9 +706,9 @@ function renderTailorInsights() {
         <strong>ATS Score: ${escapeHtml(ats.score ?? 0)}%</strong>
         <span class="field-hint">${escapeHtml(imp.ai_provider)}${imp.cache_hit ? " (cached)" : ""}${imp.fallback_used ? " (fallback)" : ""}</span>
       </div>
-      <p class="field-hint">Matched JD keywords:</p>
-      <div class="chip-row">${matchedChips || '<span class="field-hint">None detected</span>'}</div>
-      ${gapChips ? `<p class="field-hint">Missing JD keywords (kept off resume):</p><div class="chip-row">${gapChips}</div>` : ""}
+      <p class="field-hint">Matched keywords:</p>
+      <div class="chip-row">${matchedChips || '<span class="field-hint">None</span>'}</div>
+      ${gapChips ? `<p class="field-hint">Missing keywords:</p><div class="chip-row">${gapChips}</div>` : ""}
       ${suggestions ? `<p class="field-hint"><strong>Suggestions:</strong></p><ul class="clean-list">${suggestions}</ul>` : ""}
     `;
     els.tailorInsights.classList.remove("hidden");
@@ -755,14 +752,14 @@ function renderTailorInsights() {
       els.diffReviewPanel.classList.remove("hidden");
     } else {
       els.diffBulkActions?.classList.add("hidden");
-      els.changesDiffList.innerHTML = `<p class="muted">No wording rewrites were needed — your bullets already match the criteria cleanly.</p>`;
+      els.changesDiffList.innerHTML = `<p class="muted">No rewrites needed.</p>`;
       els.diffReviewPanel.classList.remove("hidden");
     }
 
     els.tailorToggleWrap.classList.remove("hidden");
     els.toggleTailoredBtn.textContent = state.useTailored
-      ? "Showing Accepted AI Edits (Switch to Original)"
-      : "Showing Original Copy (Switch to Accepted AI Edits)";
+      ? "Use Original"
+      : "Use Tailored";
     return;
   }
 
@@ -786,20 +783,20 @@ function renderTailorInsights() {
 
   els.tailorInsights.innerHTML = `
     <div class="section-head" style="margin-bottom: 8px;">
-      <strong>Tailoring Complete — Estimated Fit: ${escapeHtml(data.match_score)}%</strong>
+      <strong>Estimated Fit: ${escapeHtml(data.match_score)}%</strong>
       <span class="field-hint">${escapeHtml(data.ai_provider)}</span>
     </div>
-    <p class="field-hint">Matched JD keywords emphasized:</p>
-    <div class="chip-row">${matchedChips || '<span class="field-hint">No overlap detected yet.</span>'}</div>
-    <p class="field-hint">Unmatched JD keywords (left off your resume to prevent fabrication):</p>
+    <p class="field-hint">Matched keywords:</p>
+    <div class="chip-row">${matchedChips || '<span class="field-hint">None</span>'}</div>
+    <p class="field-hint">Missing keywords (not added):</p>
     <div class="chip-row">${gapChips || '<span class="field-hint">None</span>'}</div>
     ${notes ? `<ul class="clean-list">${notes}</ul>` : ""}
   `;
   els.tailorInsights.classList.remove("hidden");
   els.tailorToggleWrap.classList.remove("hidden");
   els.toggleTailoredBtn.textContent = state.useTailored
-    ? "Showing Tailored Copy (Switch to Original)"
-    : "Showing Original Copy (Switch to Tailored)";
+    ? "Use Original"
+    : "Use Tailored";
 }
 
 function updateTemplateButtons() {
@@ -1301,8 +1298,7 @@ els.importBtn.addEventListener("click", async () => {
       return;
     }
     applyImportedResume(payload);
-    const metaNote = payload.cache_hit ? " (cached)" : payload.fallback_used ? " (deterministic fallback)" : ` (${payload.ai_provider || "AI"})`;
-    els.importFeedback.textContent = `Imported all sections faithfully into Step 1 and the Live Preview${metaNote}.`;
+    els.importFeedback.textContent = `Resume imported into Step 1.`;
   } catch {
     els.importFeedback.textContent = "Network error while reading file.";
   } finally {
@@ -1333,8 +1329,7 @@ els.importTextBtn?.addEventListener("click", async () => {
       return;
     }
     applyImportedResume(payload);
-    const metaNote = payload.cache_hit ? " (cached)" : payload.fallback_used ? " (deterministic fallback)" : ` (${payload.ai_provider || "AI"})`;
-    els.importFeedback.textContent = `Imported all sections from pasted text into Step 1 and the Live Preview${metaNote}.`;
+    els.importFeedback.textContent = `Text imported into Step 1.`;
   } catch {
     els.importFeedback.textContent = "Network error while parsing text.";
   } finally {
@@ -1350,7 +1345,7 @@ els.ctaStartBuilder.addEventListener("click", () => {
 
 els.ctaSwitchAnalyzer.addEventListener("click", () => {
   switchMode("analyzer");
-  els.analyzerFile.focus();
+  analyzerWidget?.focusInput();
 });
 
 els.tabBuilder.addEventListener("click", () => switchMode("builder"));
@@ -1439,7 +1434,7 @@ els.tailorBtn.addEventListener("click", async () => {
   els.builderJdError.textContent = "";
   showAlert("");
   els.tailorBtn.disabled = true;
-  els.tailorBtn.textContent = "Improving with AI...";
+  els.tailorBtn.textContent = "Tailoring...";
 
   try {
     const response = await fetch(`${API_BASE_URL}/api/improve`, {
@@ -1471,7 +1466,7 @@ els.tailorBtn.addEventListener("click", async () => {
     showAlert("Network error while contacting AI service.");
   } finally {
     els.tailorBtn.disabled = false;
-    els.tailorBtn.textContent = "Improve & Tailor with AI";
+    els.tailorBtn.textContent = "Tailor with AI";
   }
 });
 
@@ -1553,9 +1548,9 @@ async function exportResumeFile(endpoint, extension, btnEl, defaultLabel) {
     link.click();
     link.remove();
     window.URL.revokeObjectURL(url);
-    els.downloadStatus.textContent = `ATS-ready ${extension.toUpperCase()} downloaded.`;
+    els.downloadStatus.textContent = `${extension.toUpperCase()} downloaded.`;
   } catch {
-    els.downloadStatus.textContent = `Network error while exporting ${extension.toUpperCase()}.`;
+    els.downloadStatus.textContent = `Could not download ${extension.toUpperCase()}.`;
   } finally {
     btnEl.disabled = false;
     btnEl.textContent = defaultLabel;
@@ -1563,11 +1558,11 @@ async function exportResumeFile(endpoint, extension, btnEl, defaultLabel) {
 }
 
 els.downloadPdfBtn.addEventListener("click", () =>
-  exportResumeFile("/api/export-pdf", "pdf", els.downloadPdfBtn, "Download ATS PDF")
+  exportResumeFile("/api/export-pdf", "pdf", els.downloadPdfBtn, "Download PDF")
 );
 
 els.downloadDocxBtn?.addEventListener("click", () =>
-  exportResumeFile("/api/export-docx", "docx", els.downloadDocxBtn, "Download ATS DOCX")
+  exportResumeFile("/api/export-docx", "docx", els.downloadDocxBtn, "Download DOCX")
 );
 
 els.printPdfBtn.addEventListener("click", () => {
@@ -1575,130 +1570,10 @@ els.printPdfBtn.addEventListener("click", () => {
   window.print();
 });
 
-// Existing Analyzer & Interview Coach flow
-function renderCleanList(values) {
-  return (values || []).map((value) => `<li>${escapeHtml(value)}</li>`).join("");
-}
-
-function renderChipList(values) {
-  if (!values?.length) return `<span class="field-hint">None</span>`;
-  return values.map((value) => `<span class="chip">${escapeHtml(value)}</span>`).join("");
-}
-
-function renderAnalysisResult(payload) {
-  const score = Math.max(0, Math.min(100, Number(payload.match_score) || 0));
-  els.result.innerHTML = `
-    <div class="score-summary">
-      <div class="score-ring" style="--score: ${score};" aria-hidden="true">
-        <span>${escapeHtml(score)}%</span>
-      </div>
-      <div>
-        <h2>${escapeHtml(score)}% Match</h2>
-        <p class="field-hint"><strong>AI source:</strong> ${escapeHtml(payload.ai_provider)} &middot; File: ${escapeHtml(payload.resume_filename)}</p>
-        <div class="chip-row" style="margin-bottom: 0;">
-          <span class="chip">Semantic ${escapeHtml(payload.semantic_similarity)}</span>
-          <span class="chip">Skill ${escapeHtml(payload.score_breakdown?.skill_match)}</span>
-          <span class="chip">Experience ${escapeHtml(payload.score_breakdown?.experience_relevance)}</span>
-        </div>
-      </div>
-    </div>
-    <h3>AI Fit Summary</h3>
-    <p>${escapeHtml(payload.ai_summary)}</p>
-    <h3>Matched Skills</h3>
-    <div class="chip-row">${renderChipList(payload.matched_skills)}</div>
-    <h3>Missing Skills</h3>
-    <div class="chip-row">${renderChipList(payload.missing_skills)}</div>
-    <h3>AI Resume Recommendations</h3>
-    <ul class="clean-list">${renderCleanList(payload.suggestions)}</ul>
-    <h3>Job Alignment Advice</h3>
-    <ul class="clean-list">${renderCleanList(payload.job_alignment_advice)}</ul>
-    <h3>Likely Interview Questions</h3>
-    <div class="question-list">
-      ${(payload.interview_questions || [])
-        .map(
-          (item) => `
-            <article class="question-card">
-              <strong>${escapeHtml(item.question)}</strong>
-              <p>${escapeHtml(item.why_it_matters)}</p>
-              <ul class="clean-list">${renderCleanList(item.strong_answer_points)}</ul>
-            </article>
-          `
-        )
-        .join("")}
-    </div>
-    <h3>Answer Strategy</h3>
-    <ul class="clean-list">${renderCleanList(payload.answer_strategy)}</ul>
-    <h3>7-Day Study Plan</h3>
-    <ul class="clean-list">${renderCleanList(payload.study_plan)}</ul>
-    <h3>Recruiter Pitch</h3>
-    <p>${escapeHtml(payload.recruiter_pitch)}</p>
-  `;
-}
-
-async function openHistoryItem(id) {
-  els.result.textContent = "Loading saved analysis...";
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/analyses/${id}`, {
-      headers: { "X-Client-Id": CLIENT_ID },
-    });
-    const payload = await safeParseJson(response);
-    if (!response.ok) {
-      els.result.textContent = payload.detail || "Could not load analysis.";
-      return;
-    }
-    renderAnalysisResult(payload);
-  } catch {
-    els.result.textContent = "Network error while loading saved analysis.";
-  }
-}
-
-async function deleteHistoryItem(id) {
-  const response = await fetch(`${API_BASE_URL}/api/analyses/${id}`, {
-    method: "DELETE",
-    headers: { "X-Client-Id": CLIENT_ID },
-  });
-  if (response.ok) {
-    await loadHistory();
-  }
-}
-
-async function loadHistory() {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/analyses`, {
-      headers: { "X-Client-Id": CLIENT_ID },
-    });
-    if (!response.ok) return;
-    const analyses = await safeParseJson(response);
-    if (!Array.isArray(analyses) || !analyses.length) {
-      els.history.innerHTML = `<p class="muted">No analyses saved in this browser yet.</p>`;
-      return;
-    }
-    els.history.innerHTML = analyses
-      .map(
-        (analysis) => `
-          <div class="history-row">
-            <button type="button" class="history-select" data-id="${escapeHtml(analysis.id)}">
-              ${escapeHtml(analysis.resume_filename)}
-            </button>
-            <div class="history-actions">
-              <strong>${escapeHtml(analysis.match_score)}%</strong>
-              <button type="button" class="btn btn-danger btn-sm delete-history-btn" data-id="${escapeHtml(analysis.id)}" aria-label="Delete ${escapeHtml(analysis.resume_filename)}">Delete</button>
-            </div>
-          </div>
-        `
-      )
-      .join("");
-
-    els.history.querySelectorAll(".history-select").forEach((button) => {
-      button.addEventListener("click", () => openHistoryItem(button.dataset.id));
-    });
-    els.history.querySelectorAll(".delete-history-btn").forEach((button) => {
-      button.addEventListener("click", () => deleteHistoryItem(button.dataset.id));
-    });
-  } catch {
-    els.history.innerHTML = "";
-  }
-}
+// Clean Resume Analyzer flow
+const analyzerWidget = window.initResumeAnalyzer
+  ? window.initResumeAnalyzer(els.analyzerPanel, { apiBaseUrl: API_BASE_URL })
+  : null;
 
 async function checkApi() {
   try {
@@ -1720,54 +1595,6 @@ async function checkApi() {
   }
 }
 
-els.analyzerForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  els.analyzerError.textContent = "";
-
-  const file = els.analyzerFile.files?.[0];
-  const jd = els.analyzerJd.value.trim();
-  if (!file) {
-    els.analyzerError.textContent = "Please select a .pdf or .txt resume file.";
-    return;
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    els.analyzerError.textContent = "Resume file exceeds the 5 MB limit.";
-    return;
-  }
-  if (jd.length < 10) {
-    els.analyzerError.textContent = "Please enter at least 10 characters for the job description.";
-    return;
-  }
-
-  els.analyzerSubmitBtn.disabled = true;
-  els.analyzerSubmitBtn.textContent = "Analyzing...";
-  els.result.textContent = "Analyzing resume with AI...";
-
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/analyze`, {
-      method: "POST",
-      headers: { "X-Client-Id": CLIENT_ID },
-      body: new FormData(els.analyzerForm),
-    });
-    const payload = await safeParseJson(response);
-    if (!response.ok) {
-      const msg = formatApiError(payload, "Analysis failed.");
-      els.analyzerError.textContent = msg;
-      els.result.innerHTML = `<p class="muted">${escapeHtml(msg)}</p>`;
-      return;
-    }
-    renderAnalysisResult(payload);
-    await loadHistory();
-  } catch {
-    els.analyzerError.textContent = "Network error while analyzing resume.";
-    els.result.innerHTML = `<p class="muted">Network error while analyzing resume.</p>`;
-  } finally {
-    els.analyzerSubmitBtn.disabled = false;
-    els.analyzerSubmitBtn.textContent = "Analyze With AI";
-  }
-});
-
 hydrateBuilderInputs();
 goToStep(state.step || 1);
 checkApi();
-loadHistory();

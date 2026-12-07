@@ -12,15 +12,18 @@ os.environ.pop("RESUME_ANALYZER", None)
 import pytest
 from fastapi.testclient import TestClient
 
+from analyzer_flask import reset_analyzer_state
 from app.database.session import Base, engine
 from app.main import app
 
 
 @pytest.fixture(autouse=True)
 def reset_database():
+    reset_analyzer_state()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
+    reset_analyzer_state()
     Base.metadata.drop_all(bind=engine)
 
 

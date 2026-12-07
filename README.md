@@ -1,183 +1,115 @@
-# Phase 6 - AI Integration With OpenAI
+# GD AI Studio – ATS Resume Builder & Resume Analyzer
 
-## New Topic
+Live site: [https://cv-ai-resume-roan.vercel.app/](https://cv-ai-resume-roan.vercel.app/)  
+Direct Resume Analyzer page: [https://cv-ai-resume-roan.vercel.app/analyzer](https://cv-ai-resume-roan.vercel.app/analyzer)
 
-OpenAI API integration, structured AI output, AI-generated resume
-recommendations, interview preparation, answer strategy, study plan, and
-recruiter pitch.
+## Features
 
-This phase extends Phase 5. The keyword matching, semantic matching, database
-history, pgvector-ready embedding storage, frontend, and tests still work. The
-new feature is an AI career coach layer.
+- **Resume Analyzer (Python / Flask + Gemini API)**:
+  - Upload `.pdf` or `.docx` (max 5 MB) with optional job description.
+  - Extracts text cleanly on the server and deletes temporary upload files immediately — resumes and results are never stored.
+  - Returns a 0–100 score ring, max 3 strengths, max 3 weaknesses, missing keywords (only when a job description is provided), and top 3 fixes.
+  - Handles `503` / `429` from Gemini with 3 automatic retries (`1s`, `2s`, `4s`), file-hash caching, and a per-IP limit of `5` analyses per hour.
+- **ATS Resume Builder (FastAPI)**:
+  - Step-by-step builder, `.docx` / `.pdf` import, factual AI tailoring, live ATS templates, and selectable PDF/DOCX export.
 
-## What The AI Generates
+## Folder Structure
 
-For every resume analysis, the backend asks OpenAI to generate:
-
-- AI fit summary
-- Resume improvement recommendations
-- Job alignment advice
-- Likely interview questions
-- Why each interview question matters
-- Strong answer bullet points
-- Interview answer strategy
-- 7-day study plan
-- Recruiter pitch
-
-Phase 6 requires `OPENAI_API_KEY` for analysis. If the key is missing, the API
-returns a clear error instead of generating static placeholder questions or
-suggestions.
-
-## Why This Is Interview-Worthy
-
-Students can explain that Phase 6 combines deterministic backend scoring with
-LLM-generated coaching. The scoring engine calculates transparent numbers, while
-OpenAI generates personalized language-heavy guidance that is harder to build
-with rules alone.
+```text
+cv-ai-resume/
+├── api/
+│   └── index.py                 # Vercel Python serverless entrypoint
+├── backend/
+│   ├── analyzer_flask.py        # Flask Resume Analyzer app (CORS, rate limit, cache, Gemini)
+│   ├── app/
+│   │   ├── main.py              # FastAPI app + Flask WSGI bridge for /api/analyze
+│   │   ├── api/routes.py        # Builder endpoints (/parse, /improve, /tailor, /export-*)
+│   │   ├── core/                # Config, rate limiting, cache, logging
+│   │   ├── database/            # SQLite/PostgreSQL setup for builder cache
+│   │   ├── schemas/             # Pydantic schemas
+│   │   └── services/            # PDF/DOCX exporters, importer, AI coach, validators
+│   ├── tests/                   # Pytest test suite
+│   ├── pytest.ini
+│   └── requirements.txt
+├── frontend/
+│   ├── index.html               # Main app (Builder + Resume Analyzer tab)
+│   ├── analyzer.html            # Standalone single-page Resume Analyzer (/analyzer)
+│   ├── analyzer.js              # Reusable Resume Analyzer frontend controller
+│   ├── app.js                   # Builder frontend controller
+│   └── styles.css               # Responsive light/dark UI styles
+├── .env.example
+├── requirements.txt             # Root dependencies for Vercel
+└── vercel.json                  # Rewrites & security headers
+```
 
 ## Setup
 
+1. Create a `.env` file from `.env.example`:
+
 ```bash
-cd ai_resume_analyzer_phases/phase_06_ai_integration/backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Copy the environment file:
+2. Add your Gemini API key and model name in `.env`:
 
-```bash
-cp ../.env.example .env
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
-Add your key before running the backend:
+3. Install Python dependencies:
 
 ```bash
-export OPENAI_API_KEY="your_api_key_here"
-export ENABLE_OPENAI=true
-export OPENAI_MODEL=gpt-4.1-mini
+pip install -r backend/requirements.txt
 ```
 
-You can also place those values in your shell profile or `.env` workflow.
+## Run Locally
 
-## Run Backend
+### Option 1: Standalone Flask Resume Analyzer
+Start the Flask backend on port `5000`:
 
 ```bash
+python backend/analyzer_flask.py
+```
+
+Serve the frontend folder in another terminal:
+
+```bash
+cd frontend
+python -m http.server 5500
+```
+
+Open [http://127.0.0.1:5500/analyzer.html](http://127.0.0.1:5500/analyzer.html).
+
+### Option 2: Full App (Builder + Resume Analyzer)
+Start the backend API on port `8016`:
+
+```bash
+cd backend
 uvicorn app.main:app --reload --port 8016
 ```
 
-Swagger:
-
-```text
-http://127.0.0.1:8016/docs
-```
-
-## Run Frontend
+Serve the frontend on port `5516`:
 
 ```bash
-cd ai_resume_analyzer_phases/phase_06_ai_integration/frontend
-python3 -m http.server 5516
+cd frontend
+python -m http.server 5516
 ```
 
-Open:
-
-```text
-http://127.0.0.1:5516
-```
-
-## API Endpoints
-
-- `GET /`
-- `POST /api/analyze`
-- `GET /api/analyses`
-- `GET /api/analyses/{id}`
-- `GET /api/analyses/{id}/interview-kit`
-- `DELETE /api/analyses/{id}`
-
-## OpenAI Implementation
-
-The AI integration is in:
-
-```text
-backend/app/services/ai_coach.py
-```
-
-It uses the OpenAI Responses API with Pydantic structured output. The schema is:
-
-```text
-backend/app/schemas/ai.py
-```
-
-This makes the model return predictable JSON fields instead of free-form text.
-That is useful because the frontend and database can safely store and display
-the generated interview kit.
-
-The deterministic backend only provides factual inputs to the model:
-
-- cleaned resume text
-- cleaned job description
-- matched skills
-- missing skills
-- score breakdown
-
-The human-facing coaching fields are generated by OpenAI:
-
-- `ai_summary`
-- `resume_recommendations`
-- `job_alignment_advice`
-- `interview_questions`
-- `answer_strategy`
-- `study_plan`
-- `recruiter_pitch`
-
-## Interview Explanation
-
-"In Phase 6, I added an AI coaching layer using the OpenAI API. The deterministic
-part of the system still extracts skills, calculates semantic similarity, and
-computes a weighted score. Then I send the cleaned resume, job description,
-matched skills, missing skills, and score breakdown to an AI coach service. The
-AI returns structured output containing resume recommendations, likely interview
-questions, answer strategies, a study plan, and a recruiter pitch. I used a
-separate service class so the OpenAI integration is isolated, testable, and easy
-to replace."
-
-## Common Interview Questions
-
-### Why add OpenAI if you already have scoring?
-
-Scoring is best for transparent numeric evaluation. OpenAI is better for
-language-heavy coaching, like rewriting advice, interview preparation, and
-personalized study planning.
-
-### How do you avoid random unstructured AI output?
-
-The service uses a Pydantic schema for structured output, so the response must
-match fields such as `interview_questions`, `answer_strategy`, and
-`recruiter_pitch`.
-
-### What data do you send to OpenAI?
-
-The cleaned resume text, cleaned job description, matched skills, missing
-skills, score breakdown, and baseline suggestions.
-
-### What if the API key is missing?
-
-The API returns `503` with a clear message. Phase 6 intentionally does not
-generate local static interview content because the goal of this phase is real
-AI-generated coaching.
-
-### How would you improve this phase?
-
-Add streaming output, store prompt versions, add user accounts, add cost
-tracking, add safety checks for sensitive resume data, and compare model output
-quality with human feedback.
+Open [http://127.0.0.1:5516](http://127.0.0.1:5516).
 
 ## Run Tests
 
-Tests mock the AI coach service boundary so they do not call OpenAI or spend API
-credits. Runtime behavior still requires `OPENAI_API_KEY`.
-
 ```bash
-cd ai_resume_analyzer_phases/phase_06_ai_integration/backend
-pytest -q
+cd backend
+pytest
 ```
+
+## Deploy to Vercel
+
+1. Connect this repository in Vercel (or run `vercel --prod` from `cv-ai-resume/`).
+2. In **Project Settings → Environment Variables**, set:
+   - `GEMINI_API_KEY` (your server-side key)
+   - `GEMINI_MODEL` (e.g. `gemini-2.5-flash`)
+   - Optional builder vars (`OPENAI_API_KEY`, `PARSE_MODEL`, `IMPROVE_MODEL`, `DATABASE_URL`)
+3. `vercel.json` serves `frontend/` statically and routes `/api/(.*)` to `api/index.py` and `/analyzer` to `/analyzer.html`.

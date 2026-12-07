@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Resume Analyzer – Instant AI Feedback</title>
+    <meta name="description" content="Upload your resume. Get instant feedback." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/analyzer.js" defer></script>
+    <script defer>
+      document.addEventListener("DOMContentLoaded", () => {
+        const THEME_KEY = "gd_theme";
+        const themeBtn = document.getElementById("standalone-theme-toggle");
+
+        function applyTheme(theme) {
+          const isDark = theme === "dark";
+          document.documentElement.dataset.theme = isDark ? "dark" : "light";
+          if (themeBtn) {
+            themeBtn.textContent = isDark ? "☀️" : "🌙";
+            themeBtn.setAttribute("aria-pressed", String(isDark));
+          }
+          try {
+            window.localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        let saved = null;
+        try {
+          saved = window.localStorage.getItem(THEME_KEY);
+        } catch {
+          saved = null;
+        }
+        const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+        applyTheme(saved || (prefersDark ? "dark" : "light"));
+
+        themeBtn?.addEventListener("click", () => {
+          const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+          applyTheme(next);
+        });
+
+        const isLocalStatic =
+          (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
+          (window.location.port === "5516" || window.location.port === "5500");
+        const apiBase = isLocalStatic ? "http://127.0.0.1:5000" : "";
+        window.initResumeAnalyzer(document.getElementById("standalone-analyzer-root"), {
+          apiBaseUrl: apiBase,
+        });
+      });
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand">
+          <span class="brand-mark" aria-hidden="true">GD</span>
+          <span class="brand-text">
+            <strong>Resume Analyzer</strong>
+            <small>Instant AI Feedback</small>
+          </span>
+        </a>
+        <div class="header-desktop-nav" style="display: flex;">
+          <a href="/" class="nav-link" style="text-decoration: none; display: inline-flex; align-items: center;">Builder</a>
+          <button
+            type="button"
+            id="standalone-theme-toggle"
+            class="icon-btn"
+            aria-label="Toggle dark mode"
+            aria-pressed="false"
+            title="Switch light/dark theme"
+          >
+            🌙
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container" style="padding-top: 24px; padding-bottom: 36px;">
+      <div id="standalone-analyzer-root"></div>
+    </main>
+  </body>
+</html>
