@@ -269,3 +269,146 @@ def test_parse_uploaded_resume_extracts_contact_and_skills(client):
     assert data["contact"]["email"] == "alex@example.com"
     assert "Python" in data["skills"]["all"]
     assert "React" in data["skills"]["all"]
+
+
+def test_export_txt_and_unicode_pdf_and_docx_edge_cases(client):
+    import io
+    import zipfile
+    from pypdf import PdfReader
+
+    long_url = "https://github.com/example/" + ("very-long-repository-segment-" * 6)
+    profile_payload = {
+        "full_name": "José Álvarez",
+        "headline": "Backend Developer → Cloud Systems",
+        "email": "jose@example.com",
+        "phone": "+91 9876543210",
+        "location": "Hyderabad",
+        "links": [long_url],
+        "summary": "Reduced server cost by ₹50,000 & €1,200 — keeping clean APIs.",
+        "skills": ["JavaScript", "Python", "FastAPI"],
+        "experience": [
+            {
+                "role": "Intern\x07",
+                "company": "Acme Corp",
+                "duration": "2024 - 2025",
+                "bullets": ["Built FastAPI endpoints " * 14],
+            }
+        ],
+        "projects": [],
+        "education": [],
+        "section_order": ["summary", "skills", "experience"],
+        "template": "modern",
+    }
+
+    txt_res = client.post("/api/export-txt", json=profile_payload)
+    assert txt_res.status_code == 200
+    assert txt_res.headers["content-type"].startswith("text/plain")
+    txt_body = txt_res.text
+    assert "SUMMARY" in txt_body
+    assert "SKILLS" in txt_body
+    assert txt_body.index("SUMMARY") < txt_body.index("SKILLS") < txt_body.index("EXPERIENCE")
+
+    pdf_res = client.post("/api/export-pdf", json=profile_payload)
+    assert pdf_res.status_code == 200
+    assert "X-Pdf-Unicode-Fallback" not in pdf_res.headers
+    reader = PdfReader(io.BytesIO(pdf_res.content))
+    extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "Jose Alvarez" in extracted
+    assert "Rs.50,000" in extracted
+    assert "EUR1,200" in extracted
+
+    # Test non-Latin script sets header cleanly without crashing
+    hindi_payload = {**profile_payload, "full_name": "गणेश देव (Ganesh)", "summary": "पायथन और फास्टएपीआई डेवलपर।"}
+    hindi_pdf = client.post("/api/export-pdf", json=hindi_payload)
+    assert hindi_pdf.status_code == 200
+    assert hindi_pdf.headers.get("X-Pdf-Unicode-Fallback") == "true"
+
+    hindi_docx = client.post("/api/export-docx", json=hindi_payload)
+    assert hindi_docx.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(hindi_docx.content)) as zf:
+        xml_text = zf.read("word/document.xml").decode("utf-8")
+        assert "\x07" not in xml_text
+        assert "गणेश देव" in xml_text
+
+
+def test_cover_letter_endpoint_enforces_truth_and_flags_unbacked_numbers(client, monkeypatch):
+    import json
+    import httpx
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    mock_letter = json.dumps(
+        {
+            "cover_letter": (
+                "Dear Hiring Team,\n\n"
+                "As a backend student at CampusLabs, I built 6 FastAPI endpoints using Python and PostgreSQL "
+                "with 99% uptime improvements.\n\n"
+                "Sincerely,\nAlex Student"
+            ),
+            "used_facts": ["CampusLabs", "6 FastAPI endpoints", "Python", "PostgreSQL"],
+        }
+    )
+
+    class FakeResp:
+        status_code = 200
+        is_success = True
+        text = ""
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": mock_letter}]}}]}
+
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: FakeResp())
+
+    res = client.post(
+        "/api/cover-letter",
+        json={
+            "company_name": "Stripe",
+            "role_title": "Backend Intern",
+            "tone": "concise",
+            "job_description": "Seeking Backend Intern skilled in Python, FastAPI, PostgreSQL, and Kubernetes.",
+            "profile": {
+                "full_name": "Alex Student",
+                "email": "alex@example.com",
+                "summary": "CS student experienced in Python and FastAPI.",
+                "skills": ["Python", "FastAPI", "PostgreSQL"],
+                "experience": [
+                    {
+                        "role": "Backend Intern",
+                        "company": "CampusLabs",
+                        "duration": "2025",
+                        "bullets": ["Built 6 FastAPI endpoints"],
+                    }
+                ],
+                "projects": [],
+                "education": [],
+            },
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert "CampusLabs" in body["cover_letter"]
+    assert any("99%" in w for w in body["validation_warnings"])
+
+
+def test_skill_aliases_and_duplicate_ai_diff_filtering():
+    from app.schemas.ai import ResumeChangeItem
+    from app.services.ai_coach import AICoachService
+    from app.services.skill_extractor import SkillExtractor
+
+    comp = SkillExtractor().compare("Built UI in ReactJS with JS and Node", "Need React, JavaScript, Node.js, Docker")
+    assert comp.matched_skills == ["JavaScript", "Node.js", "React"]
+    assert comp.missing_skills == ["Docker"]
+
+    changes = AICoachService._build_verified_changes(
+        original={
+            "summary": "Backend engineer",
+            "experience": [{"bullets": ["Built 6 FastAPI endpoints", "Legacy endpoint maintenance"]}],
+            "projects": [],
+        },
+        improved={
+            "summary": "Backend engineer",
+            "experience": [{"bullets": ["Built 6 FastAPI endpoints", "Built 6 FastAPI endpoints"]}],
+            "projects": [],
+        },
+        llm_changes=[ResumeChangeItem(original="Legacy endpoint maintenance", improved="Built 6 FastAPI endpoints", reason="Dup test")],
+    )
+    assert changes == []

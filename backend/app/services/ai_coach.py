@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.logging import logger
 from app.schemas.ai import (
     AICoachOutput,
+    CoverLetterAIOutput,
     LLMImproveOutput,
     ResumeChangeItem,
     ResumeProfileInput,
@@ -394,6 +395,10 @@ class AICoachService:
             if item.original and item.reason:
                 reason_by_text.setdefault(item.original.strip(), item.reason.strip())
 
+        def norm_key(value: str) -> str:
+            return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
+
+        seen_bullet_keys: set[str] = set()
         changes: list[ResumeChangeItem] = []
 
         def add_change(section: str, index: int, field: str, orig: str, imp: str) -> None:
@@ -401,6 +406,13 @@ class AICoachService:
             i = (imp or "").strip()
             if not o or not i or o == i:
                 return
+            imp_key = norm_key(i)
+            orig_key = norm_key(o)
+            if section in {"experience", "projects"} and imp_key:
+                # Skip rewritten bullets that duplicate another existing or already-accepted bullet
+                if imp_key != orig_key and imp_key in seen_bullet_keys:
+                    return
+                seen_bullet_keys.add(imp_key)
             verbs = detect_inflated_verbs(o, i)
             reason = reason_by_text.get(i) or reason_by_text.get(o) or "Improved clarity and ATS phrasing while preserving source facts."
             changes.append(
@@ -415,6 +427,17 @@ class AICoachService:
                     flagged_verbs=verbs,
                 )
             )
+
+        for exp in original.get("experience") or []:
+            for b in exp.get("bullets") or []:
+                k = norm_key(b)
+                if k:
+                    seen_bullet_keys.add(k)
+        for proj in original.get("projects") or []:
+            for b in proj.get("bullets") or []:
+                k = norm_key(b)
+                if k:
+                    seen_bullet_keys.add(k)
 
         add_change("summary", 0, "summary", original.get("summary", ""), improved.get("summary", ""))
 
@@ -835,3 +858,67 @@ Generate all fields in the output schema:
             issues.append("Generated text overclaims missing skills instead of framing them as gaps.")
 
         return issues
+
+    def generate_cover_letter(
+        self,
+        *,
+        profile: ResumeProfileInput,
+        job_description: str,
+        company_name: str = "",
+        role_title: str = "",
+        tone: str = "professional",
+        skills: SkillComparison | None = None,
+    ) -> tuple[CoverLetterAIOutput, str, list[str]]:
+        """Generate a strict truth-first cover letter grounded exclusively in the user's resume."""
+        use_gemini, provider_label = self._require_provider()
+        settings = get_settings()
+        preferred = settings.improve_model if use_gemini else settings.openai_improve_model
+
+        profile_json = json.dumps(profile.model_dump(exclude={"template"}), ensure_ascii=False)
+        target_company = company_name.strip() or "the hiring team"
+        target_role = role_title.strip() or "the open role"
+        missing_note = (
+            f"Skills NOT on candidate resume (NEVER claim experience with these): {skills.missing_skills}\n"
+            if skills and skills.missing_skills
+            else ""
+        )
+        prompt = (
+            f"Candidate resume data (STRICT SOURCE OF TRUTH):\n{profile_json}\n\n"
+            f"Target Company: {target_company}\n"
+            f"Target Role: {target_role}\n"
+            f"Requested Tone: {tone}\n"
+            f"Job Description:\n{shorten(job_description, width=4000, placeholder=' ...')}\n\n"
+            f"{missing_note}"
+            "Write a clear, tailored 3-paragraph cover letter:\n"
+            "- Only reference real companies, roles, projects, education, skills, and numbers present in Candidate resume data.\n"
+            "- Never invent years of experience, metrics, employers, degrees, or unbacked skills.\n"
+            "- Return ONLY JSON: {\"cover_letter\": \"string\", \"used_facts\": [\"fact 1\", ...]}"
+        )
+        try:
+            output = self._run_structured(
+                use_gemini=use_gemini,
+                system_prompt=STRICT_TAILOR_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                schema=CoverLetterAIOutput,
+                temperature=0.25,
+                preferred_model=preferred,
+            )
+        except Exception as exc:
+            self._handle_exception(exc, provider_label)
+            raise
+
+        warnings: list[str] = []
+        source_numbers = set(re.findall(r"\d+(?:\.\d+)?%?", profile_json + " " + job_description))
+        letter_numbers = set(re.findall(r"\d+(?:\.\d+)?%?", output.cover_letter))
+        unbacked_numbers = sorted(letter_numbers - source_numbers)
+        if unbacked_numbers:
+            warnings.append(
+                f"Review numbers in generated letter ({', '.join(unbacked_numbers[:5])}) to verify accuracy."
+            )
+        if skills:
+            lower_letter = output.cover_letter.lower()
+            for gap in skills.missing_skills:
+                if re.search(rf"(?<![a-z0-9]){re.escape(gap.lower())}(?![a-z0-9])", lower_letter):
+                    warnings.append(f"Letter mentions missing JD skill '{gap}'; confirm before sending.")
+        provider = getattr(output, "_provider_used", provider_label.lower())
+        return output, provider, warnings

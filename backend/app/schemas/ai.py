@@ -339,3 +339,21 @@ class ImproveResponse(BaseModel):
     cache_hit: bool = False
     fallback_used: bool = False
     validation_warnings: list[str] = Field(default_factory=list)
+
+
+class CoverLetterRequest(BaseModel):
+    profile: ResumeProfileInput
+    job_description: str = Field(..., min_length=20, max_length=12000)
+    company_name: str = Field(default="", max_length=120)
+    role_title: str = Field(default="", max_length=120)
+    tone: Literal["professional", "concise", "enthusiastic"] = "professional"
+
+
+class CoverLetterAIOutput(BaseModel):
+    cover_letter: str = Field(..., min_length=60, max_length=6000)
+    used_facts: list[str] = Field(default_factory=list)
+
+
+class CoverLetterResponse(CoverLetterAIOutput):
+    ai_provider: str = ""
+    validation_warnings: list[str] = Field(default_factory=list)

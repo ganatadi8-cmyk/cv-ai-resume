@@ -308,3 +308,27 @@ def test_education_pairs_location_and_inline_cgpa_with_dates():
     assert res["education"][0]["start"] == "2024"
     assert res["education"][0]["end"] == "2028"
     assert "91.3%" in res["education"][1]["score"]
+
+
+def test_importer_keeps_all_caps_name_and_pipe_header_out_of_additional_sections():
+    imp = ResumeImporter()
+    raw = """
+    TADI GANAPATHI
+    Full-Stack Developer|Software Engineering Undergraduate
+    Sompeta, Andhra Pradesh, India|ganatadi8@gmail.com|+91 6304248103
+    linkedin.com/in/ganapathi-tadi-964404395|github.com/ganatadi8-cmyk|gana-portfolio.vercel.app
+    SUMMARY
+    CS undergraduate building Python and React apps.
+    ACHIEVEMENTS
+    Hackathon Winner: Secured 1st place for Smart Study Hub.
+    """
+    res = imp.import_text(raw)
+    assert res["name"] == "TADI GANAPATHI"
+    assert res["contact"]["email"] == "ganatadi8@gmail.com"
+    assert "+91 6304248103" in res["contact"]["phone"]
+    assert "linkedin.com/in/ganapathi-tadi-964404395" in res["contact"]["linkedin"]
+    assert "github.com/ganatadi8-cmyk" in res["contact"]["github"]
+    assert any("gana-portfolio.vercel.app" in u for u in res["contact"]["links"])
+    assert "Developer" in res["contact"]["headline"]
+    assert len(res["additional_sections"]) == 1
+    assert res["additional_sections"][0]["heading"] == "ACHIEVEMENTS"

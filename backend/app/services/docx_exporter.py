@@ -1,8 +1,15 @@
 import io
+import re
 import zipfile
 from xml.sax.saxutils import escape
 
 from app.schemas.ai import ResumeProfileInput
+
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def _xml_safe(text: str) -> str:
+    return escape(_ILLEGAL_XML_RE.sub("", text or ""))
 
 
 def _p(text: str, *, bold: bool = False, size_half_pt: int = 21, bullet: bool = False) -> str:
@@ -13,7 +20,7 @@ def _p(text: str, *, bold: bool = False, size_half_pt: int = 21, bullet: bool = 
     prefix = "• " if bullet else ""
     return (
         "<w:p>"
-        f'<w:r>{rpr}<w:t xml:space="preserve">{escape(prefix + text)}</w:t></w:r>'
+        f'<w:r>{rpr}<w:t xml:space="preserve">{_xml_safe(prefix + text)}</w:t></w:r>'
         "</w:p>"
     )
 
@@ -23,7 +30,7 @@ def _heading(title: str) -> str:
         "<w:p>"
         '<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="0F766E"/></w:pBdr></w:pPr>'
         '<w:r><w:rPr><w:b/><w:color w:val="0F766E"/><w:sz w:val="22"/></w:rPr>'
-        f'<w:t xml:space="preserve">{escape(title.upper())}</w:t></w:r>'
+        f'<w:t xml:space="preserve">{_xml_safe(title.upper())}</w:t></w:r>'
         "</w:p>"
     )
 
@@ -138,7 +145,7 @@ def render_resume_docx(profile: ResumeProfileInput) -> bytes:
         "additional_sections": add_additional,
     }
     order = [k for k in profile.section_order if k in renderers]
-    for default_key in renderers:
+    for default_key in ("summary", "skills", "experience", "projects", "education", "certifications", "interests", "additional_sections"):
         if default_key not in order:
             order.append(default_key)
     for key in order:

@@ -35,13 +35,15 @@ LIGATURE_MAP = {
 }
 
 ICON_PREFIX_RE = re.compile(
-    r"^(?:phone-alt|phone|envelope|mail-alt|e-mail|email|linkedin-in|linkedin|"
-    r"github-alt|github|globe|map-marker-alt|map-marker|location-dot|link)[\s:-]*",
+    r"^(?:(?:phone-alt|phone|envelope|mail-alt|e-mail|email|linkedin-in|linkedin|"
+    r"github-alt|github|globe|map-marker-alt|map-marker|location-dot)(?!\.)|"
+    r"link(?=\s|[:\-]|$))[\s:-]*",
     re.IGNORECASE,
 )
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 URL_RE = re.compile(
-    r"(?:https?://|www\.)[^\s<>()\"']+|(?:linkedin\.com|github\.com)/[^\s<>()\"']+",
+    r"(?:https?://|www\.)[^\s<>()\"'|]+|(?:linkedin\.com|github\.com)/[^\s<>()\"'|]+|"
+    r"(?<![@\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:vercel\.app|netlify\.app|github\.io|pages\.dev|dev|io)(?:/[^\s<>()\"'|]*)?",
     re.IGNORECASE,
 )
 MONTH_YEAR_RE = (
@@ -229,7 +231,9 @@ def _starts_with_bullet(text: str) -> bool:
     return bool(stripped) and stripped[0] in BULLET_CHARS
 
 
-def _classify_heading(line: RawLine) -> tuple[str | None, str]:
+def _classify_heading(
+    line: RawLine, *, allow_generic_allcaps: bool = True
+) -> tuple[str | None, str]:
     if line.is_bullet or line.right:
         return None, ""
     raw = re.sub(r"\s+", " ", line.text).strip()
@@ -254,10 +258,12 @@ def _classify_heading(line: RawLine) -> tuple[str | None, str]:
     if norm in KNOWN_ADDITIONAL_HEADINGS or norm_plain in KNOWN_ADDITIONAL_HEADINGS:
         return "additional", candidate
 
-    # Short ALL-CAPS line without numbers (e.g. PUBLICATIONS, EXTRA-CURRICULAR)
+    # Short ALL-CAPS line without numbers (e.g. PUBLICATIONS, EXTRA-CURRICULAR).
+    # Do not apply before the first known section heading so an ALL-CAPS candidate name stays in header.
     letters = [c for c in candidate if c.isalpha()]
     if (
-        letters
+        allow_generic_allcaps
+        and letters
         and candidate == candidate.upper()
         and not any(c.isdigit() for c in candidate)
         and len(words) <= 4
@@ -557,7 +563,9 @@ class ResumeImporter:
                 header_lines.append(line)
                 continue
 
-            heading_key, heading_title = _classify_heading(line)
+            heading_key, heading_title = _classify_heading(
+                line, allow_generic_allcaps=(current_key is not None)
+            )
             if heading_key is not None:
                 if current_key is not None:
                     sections.append((current_key, current_title, current_items))
@@ -689,10 +697,17 @@ class ResumeImporter:
             "github": "",
             "location": "",
             "portfolio": "",
+            "headline": "",
             "links": [],
         }
         name = ""
+        headline_parts: list[str] = []
         location_candidates: list[str] = []
+        role_hint_re = re.compile(
+            r"\b(?:developer|engineer|engineering|undergraduate|student|intern|analyst|"
+            r"architect|designer|scientist|manager|specialist|fresher|graduate)\b",
+            re.IGNORECASE,
+        )
 
         for ln in header_lines:
             consumed.add(ln.index)
@@ -755,9 +770,13 @@ class ResumeImporter:
 
                 if not name and not any(c.isdigit() for c in seg_clean) and len(seg_clean.split()) <= 5:
                     name = seg_clean
+                elif role_hint_re.search(seg_clean):
+                    headline_parts.append(seg_clean)
                 else:
                     location_candidates.append(seg_clean)
 
+        if headline_parts:
+            contact["headline"] = " | ".join(dict.fromkeys(headline_parts))
         if location_candidates:
             contact["location"] = ", ".join(dict.fromkeys(location_candidates))
         return name, contact

@@ -27,6 +27,8 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="alternate icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/duplicates.js" defer></script>
+    <script src="/versions.js" defer></script>
     <script src="/analyzer.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
@@ -43,20 +45,28 @@
           </span>
         </a>
 
-        <div class="header-desktop-nav">
-          <nav class="header-links" aria-label="Primary navigation">
-            <button type="button" class="nav-link" data-nav-mode="builder">Builder</button>
-            <button type="button" class="nav-link" data-nav-mode="analyzer">PDF Analyzer</button>
-          </nav>
-          <span id="autosave-status" class="pill-note" aria-live="polite">Autosave ready</span>
-          <span id="status" class="status-badge" role="status" aria-live="polite">Checking API...</span>
+        <nav class="header-links header-primary-nav" aria-label="Primary navigation">
+          <button type="button" id="nav-builder" class="nav-link is-active" data-nav-mode="builder" aria-pressed="true">
+            Builder
+          </button>
+          <button type="button" id="nav-analyzer" class="nav-link" data-nav-mode="analyzer" aria-pressed="false">
+            PDF Analyzer
+          </button>
+        </nav>
+
+        <div class="header-controls">
+          <span id="autosave-status" class="pill-note hide-mobile" aria-live="polite">Draft saved</span>
+          <span id="status" class="status-badge" role="status" aria-live="polite">Checking...</span>
+          <button type="button" id="api-retry-btn" class="btn btn-ghost btn-sm hidden" aria-label="Retry API connection">
+            Retry
+          </button>
           <button
             type="button"
             id="theme-toggle"
             class="icon-btn"
             aria-label="Toggle dark mode"
             aria-pressed="false"
-            title="Switch light/dark theme"
+            title="Toggle theme"
           >
             <svg class="theme-icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
@@ -66,86 +76,106 @@
               <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
             </svg>
           </button>
+          <button
+            type="button"
+            id="menu-toggle"
+            class="icon-btn mobile-menu-btn"
+            aria-label="Open navigation menu"
+            aria-expanded="false"
+            aria-controls="mobile-menu"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
         </div>
-
-        <button
-          type="button"
-          id="menu-toggle"
-          class="icon-btn mobile-menu-btn"
-          aria-label="Open navigation menu"
-          aria-expanded="false"
-          aria-controls="mobile-menu"
-        >
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
       </div>
 
-      <div id="mobile-menu" class="mobile-drawer hidden" aria-label="Mobile menu">
+      <div id="mobile-menu" class="mobile-drawer hidden" aria-label="Mobile navigation">
         <div class="container mobile-drawer-inner">
-          <button type="button" class="btn btn-secondary" data-nav-mode="builder">1. Resume Builder</button>
-          <button type="button" class="btn btn-secondary" data-nav-mode="analyzer">2. PDF Analyzer</button>
-          <button type="button" id="mobile-theme-toggle" class="btn btn-ghost">Toggle Theme</button>
-          <div class="mobile-status-row">
-            <span id="mobile-autosave" class="pill-note">Autosave ready</span>
-            <span id="mobile-status" class="status-badge">Checking API...</span>
-          </div>
+          <button type="button" class="btn btn-secondary" data-nav-mode="builder">Builder</button>
+          <button type="button" class="btn btn-secondary" data-nav-mode="analyzer">PDF Analyzer</button>
         </div>
       </div>
     </header>
 
     <main id="main-content" class="container">
+      <noscript>
+        <section class="card" style="margin-bottom: 16px;">
+          <h2>GD AI Studio – Truth-First ATS Resume Builder</h2>
+          <p>
+            Build a clean, single-column ATS resume from your real experience, tailor wording to a job description without inventing skills, employers, or numbers, and export to PDF, DOCX, or TXT. JavaScript is required to run interactive steps and live preview.
+          </p>
+        </section>
+      </noscript>
+
+      <div id="hero-restore-bar" class="hero-restore-bar hidden">
+        <button type="button" id="show-hero-btn" class="btn btn-ghost btn-sm">Show intro banner</button>
+      </div>
+
       <section id="builder-hero" class="hero card" aria-labelledby="hero-title">
         <div class="hero-content">
-          <span class="hero-badge">GD AI Studio</span>
+          <div class="hero-top-row">
+            <span class="hero-badge">GD AI Studio</span>
+            <button type="button" id="hide-hero-btn" class="btn btn-ghost btn-sm">Hide intro</button>
+          </div>
           <h1 id="hero-title">Build your ATS-ready resume</h1>
-          <p class="hero-subtitle">
-            Tailor to any job. Export a clean PDF.
-          </p>
+          <p class="hero-subtitle">Tailor to any job. Export a clean PDF.</p>
           <div class="hero-actions">
-            <button type="button" id="cta-start-builder" class="btn btn-primary">
-              Build Resume
-            </button>
-            <button type="button" id="cta-switch-analyzer" class="btn btn-secondary">
-              Analyze PDF
-            </button>
+            <button type="button" id="cta-start-builder" class="btn btn-primary">Build Resume</button>
+          </div>
+
+          <div class="hero-showcase">
+            <div class="before-after-card" aria-label="Before and after rewriting example">
+              <div class="ba-row ba-before">
+                <span class="ba-label">Before</span>
+                <span>Worked on Python backend endpoints for student portal.</span>
+              </div>
+              <div class="ba-row ba-after">
+                <span class="ba-label">After</span>
+                <span>Built Python REST endpoints for student portal (same tools &amp; facts).</span>
+              </div>
+            </div>
+
+            <div class="hero-thumbs" role="group" aria-label="Template thumbnails">
+              <button type="button" class="hero-thumb is-active" data-hero-template="classic">
+                <span class="mini-doc mini-classic" aria-hidden="true"><i></i><b></b><s></s></span>
+                <span>Classic</span>
+              </button>
+              <button type="button" class="hero-thumb" data-hero-template="modern">
+                <span class="mini-doc mini-modern" aria-hidden="true"><i></i><b></b><s></s></span>
+                <span>Modern</span>
+              </button>
+              <button type="button" class="hero-thumb" data-hero-template="compact">
+                <span class="mini-doc mini-compact" aria-hidden="true"><i></i><b></b><s></s></span>
+                <span>Compact</span>
+              </button>
+            </div>
           </div>
         </div>
-        <ul class="hero-highlights" aria-label="Key capabilities">
-          <li><strong>Truth-First AI</strong><span>No fake claims</span></li>
-          <li><strong>3 ATS Templates</strong><span>Classic, Modern, Compact</span></li>
-          <li><strong>Vector PDF</strong><span>Clean text PDF</span></li>
+
+        <ul class="hero-highlights" aria-label="Key guarantees">
+          <li>
+            <strong>Truth-First AI</strong>
+            <span>Only rewrites your wording. Never adds skills, employers, or numbers you didn't enter.</span>
+          </li>
+          <li>
+            <strong>3 ATS Templates</strong>
+            <span>Classic, Modern, Compact — clean single-column layout.</span>
+          </li>
+          <li>
+            <strong>Private by Design</strong>
+            <span>Saved locally in your browser. Zero server storage.</span>
+          </li>
         </ul>
       </section>
-
-      <nav class="mode-tabs" aria-label="Workspace mode">
-        <button
-          type="button"
-          id="tab-builder"
-          class="mode-tab is-active"
-          aria-controls="builder-panel"
-          aria-pressed="true"
-        >
-          Resume Builder
-        </button>
-        <button
-          type="button"
-          id="tab-analyzer"
-          class="mode-tab"
-          aria-controls="analyzer-panel"
-          aria-pressed="false"
-        >
-          PDF Analyzer
-        </button>
-      </nav>
 
       <section id="builder-panel" aria-label="Step-by-step resume builder">
         <div class="stepper-wrap card">
           <div class="progress-track" aria-hidden="true">
             <div id="progress-fill" class="progress-fill" style="width: 25%"></div>
           </div>
-          <ol class="stepper" aria-label="Resume builder steps">
+          <ol class="stepper" role="tablist" aria-label="Resume builder steps">
             <li>
               <button type="button" class="step-btn is-active" data-step="1" aria-current="step">
                 <span>1</span> Details
@@ -171,149 +201,276 @@
 
         <div id="builder-alert" class="alert hidden" role="alert" aria-live="assertive"></div>
 
+        <div class="mobile-preview-bar">
+          <button type="button" id="mobile-preview-toggle" class="btn btn-secondary" aria-expanded="false" aria-controls="side-preview-card">
+            Show Live Preview
+          </button>
+          <span id="mobile-page-pill" class="pill-note">~1 page</span>
+        </div>
+
         <div id="studio-layout" class="studio-layout">
           <div class="studio-main">
-            <!-- Step 1: User Details -->
+            <!-- Step 1: Details -->
             <section id="step-1" class="card step-pane" aria-labelledby="step-1-heading">
               <div class="section-head">
                 <div>
                   <h2 id="step-1-heading">Step 1: Your Details</h2>
-                  <p class="muted">Saved locally. Enter only your real details.</p>
+                  <p class="muted">Import an existing file first, or fill manually below.</p>
                 </div>
                 <div class="toolbar-actions">
-                  <button type="button" id="load-sample-btn" class="btn btn-ghost">Load Sample</button>
-                  <button type="button" id="reset-draft-btn" class="btn btn-ghost">Clear Draft</button>
+                  <span id="section-progress-badge" class="pill-note" aria-live="polite">0 of 7 sections complete</span>
+                  <span id="page-estimate-badge" class="pill-note" aria-live="polite">~1 page</span>
                 </div>
               </div>
 
-              <div class="import-box">
-                <label for="import-resume-file" class="import-label">
-                  Import resume file (DOCX, PDF, TXT)
-                </label>
+              <!-- Saved Resume Versions -->
+              <div class="version-bar" aria-label="Saved resume versions">
+                <label for="version-select" class="sr-label">Resume Version</label>
+                <select id="version-select" aria-label="Select saved resume version"></select>
+                <div class="version-actions">
+                  <button type="button" id="version-new-btn" class="btn btn-ghost btn-sm">New</button>
+                  <button type="button" id="version-rename-btn" class="btn btn-ghost btn-sm">Rename</button>
+                  <button type="button" id="version-dup-btn" class="btn btn-ghost btn-sm">Duplicate</button>
+                  <button type="button" id="version-del-btn" class="btn btn-danger btn-sm">Delete</button>
+                  <button type="button" id="load-sample-btn" class="btn btn-ghost btn-sm">Load Sample</button>
+                  <button type="button" id="reset-draft-btn" class="btn btn-ghost btn-sm">Clear</button>
+                </div>
+              </div>
+
+              <!-- Primary Path: Import Resume -->
+              <div class="import-box import-primary">
+                <div class="section-head" style="margin-bottom: 8px;">
+                  <div>
+                    <label for="import-resume-file" class="import-label">1. Import your resume (Recommended)</label>
+                    <p class="field-hint">Reads DOCX, text PDF, or TXT faithfully without inventing skills.</p>
+                  </div>
+                  <button type="button" id="focus-manual-btn" class="btn btn-ghost btn-sm">Fill manually →</button>
+                </div>
                 <div class="import-controls">
-                  <input id="import-resume-file" type="file" accept=".docx,.pdf,.txt" />
-                  <button type="button" id="import-resume-btn" class="btn btn-secondary">Import File</button>
+                  <input id="import-resume-file" type="file" accept=".docx,.pdf,.txt" aria-label="Upload resume file to import" />
+                  <button type="button" id="import-resume-btn" class="btn btn-primary">Import File</button>
                 </div>
                 <details class="paste-import-details">
                   <summary>Or paste resume text</summary>
                   <div class="field" style="margin-top: 10px; margin-bottom: 8px;">
                     <label for="paste-resume-text">Paste resume text</label>
-                    <textarea id="paste-resume-text" rows="5" placeholder="Paste your resume here..."></textarea>
+                    <textarea id="paste-resume-text" rows="5" placeholder="Paste your resume sections here..."></textarea>
                   </div>
                   <button type="button" id="import-text-btn" class="btn btn-secondary btn-sm">Import Text</button>
                 </details>
-                <p id="import-feedback" class="field-hint" aria-live="polite"></p>
+                <p id="import-feedback" class="field-hint" role="status" aria-live="polite"></p>
               </div>
 
-              <div class="form-grid">
-                <div class="field">
-                  <label for="full-name">Full Name <span class="required-mark" aria-hidden="true">*</span></label>
-                  <input id="full-name" type="text" required maxlength="100" autocomplete="name" placeholder="Alex Student" aria-describedby="full-name-error" />
-                  <p id="full-name-error" class="field-error" role="status"></p>
+              <!-- Duplicate Detection & Cleanup Bar -->
+              <div class="dup-toolbar">
+                <div class="dup-toolbar-info">
+                  <button type="button" id="scan-duplicates-btn" class="btn btn-secondary btn-sm">Clean up duplicates</button>
+                  <button type="button" id="undo-duplicates-btn" class="btn btn-ghost btn-sm hidden">Undo cleanup</button>
+                  <span id="duplicate-notice" class="field-hint" aria-live="polite"></span>
                 </div>
-
-                <div class="field">
-                  <label for="headline">Target Role</label>
-                  <input id="headline" type="text" maxlength="120" placeholder="Software Engineer" />
-                </div>
-
-                <div class="field">
-                  <label for="email">Email</label>
-                  <input id="email" type="email" maxlength="120" autocomplete="email" placeholder="alex@example.com" aria-describedby="email-error" />
-                  <p id="email-error" class="field-error" role="status"></p>
-                </div>
-
-                <div class="field">
-                  <label for="phone">Phone</label>
-                  <input id="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+1 555-0140" />
-                </div>
-
-                <div class="field">
-                  <label for="location">Location</label>
-                  <input id="location" type="text" maxlength="100" placeholder="Hyderabad, India (Open to Remote)" />
-                </div>
-
-                <div class="field">
-                  <label for="links">Links (comma-separated)</label>
-                  <input id="links" type="text" maxlength="300" placeholder="github.com/alex, linkedin.com/in/alex" />
-                </div>
+                <button type="button" id="toggle-dup-review-btn" class="btn btn-ghost btn-sm hidden">Review</button>
               </div>
+              <div id="duplicate-review-panel" class="dup-review-panel hidden" aria-live="polite"></div>
 
-              <div class="field">
-                <label for="summary">Summary</label>
-                <textarea
-                  id="summary"
-                  rows="3"
-                  maxlength="2500"
-                  placeholder="Write a short summary of your experience."
-                ></textarea>
-              </div>
+              <!-- Non-blocking Validation Warnings -->
+              <div id="step1-warnings" class="warnings-banner hidden" role="status" aria-live="polite"></div>
 
-              <div class="field">
-                <label for="skills">Skills (comma-separated)</label>
-                <input
-                  id="skills"
-                  type="text"
-                  maxlength="1200"
-                  placeholder="Python, FastAPI, PostgreSQL, SQL, Git, Docker, Unit Testing"
-                />
-                <div id="skill-categories-preview" class="field-hint"></div>
-              </div>
-
-              <div class="repeater-block">
-                <div class="repeater-head">
-                  <h3>Experience</h3>
-                  <button type="button" id="add-experience-btn" class="btn btn-secondary btn-sm">+ Add Experience</button>
-                </div>
-                <div id="experience-list" class="repeater-list"></div>
-              </div>
-
-              <div class="repeater-block">
-                <div class="repeater-head">
-                  <h3>Projects</h3>
-                  <button type="button" id="add-project-btn" class="btn btn-secondary btn-sm">+ Add Project</button>
-                </div>
-                <div id="projects-list" class="repeater-list"></div>
-              </div>
-
-              <div class="repeater-block">
-                <div class="repeater-head">
-                  <h3>Education</h3>
-                  <button type="button" id="add-education-btn" class="btn btn-secondary btn-sm">+ Add Education</button>
-                </div>
-                <div id="education-list" class="repeater-list"></div>
-              </div>
-
-              <div class="repeater-block">
-                <div class="repeater-head">
-                  <h3>Certifications</h3>
-                  <button type="button" id="add-certification-btn" class="btn btn-secondary btn-sm">+ Add Certification</button>
-                </div>
-                <div id="certifications-list" class="repeater-list"></div>
-              </div>
-
-              <div class="repeater-block">
-                <div class="repeater-head">
-                  <h3>Hobbies &amp; Interests</h3>
-                </div>
+              <!-- Core Contact & Summary -->
+              <div id="manual-basics-wrap">
                 <div class="form-grid">
                   <div class="field">
-                    <label for="hobbies">Hobbies (comma-separated)</label>
-                    <input id="hobbies" type="text" maxlength="400" placeholder="Reading Books, Volleyball, Yoga" />
+                    <label for="full-name">Full Name <span class="required-mark" aria-hidden="true">*</span></label>
+                    <input id="full-name" type="text" required maxlength="100" autocomplete="name" placeholder="Alex Student" aria-describedby="full-name-error" />
+                    <p id="full-name-error" class="field-error" role="status"></p>
                   </div>
+
                   <div class="field">
-                    <label for="interests">Interests (comma-separated)</label>
-                    <input id="interests" type="text" maxlength="400" placeholder="Defense Technologies, Geopolitics" />
+                    <label for="headline">Target Role</label>
+                    <input id="headline" type="text" maxlength="120" placeholder="Software Engineer" />
                   </div>
+
+                  <div class="field">
+                    <label for="email">Email</label>
+                    <input id="email" type="email" maxlength="120" autocomplete="email" placeholder="alex@example.com" aria-describedby="email-error" />
+                    <p id="email-error" class="field-error" role="status"></p>
+                  </div>
+
+                  <div class="field">
+                    <label for="phone">Phone</label>
+                    <input id="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+1 555-0140" aria-describedby="phone-error" />
+                    <p id="phone-error" class="field-error" role="status"></p>
+                  </div>
+
+                  <div class="field">
+                    <label for="location">Location</label>
+                    <input id="location" type="text" maxlength="100" placeholder="Hyderabad, India (Remote OK)" />
+                  </div>
+
+                  <div class="field">
+                    <label for="links">Links (comma-separated)</label>
+                    <input id="links" type="text" maxlength="300" placeholder="github.com/alex, linkedin.com/in/alex" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-meta">
+                    <label for="summary">Summary</label>
+                    <span id="summary-count" class="field-hint">0 / 500 recommended</span>
+                  </div>
+                  <p class="field-hint">Tip: Degree or role + 2 core strengths + 1 real outcome (2–3 lines).</p>
+                  <textarea
+                    id="summary"
+                    rows="3"
+                    maxlength="2500"
+                    placeholder="Example: CS senior experienced in Python and FastAPI APIs, reducing query latency by 38%."
+                  ></textarea>
+                  <p id="summary-warning" class="field-hint field-warn" role="status"></p>
                 </div>
               </div>
 
-              <div class="repeater-block">
-                <div class="repeater-head">
-                  <h3>Additional Sections</h3>
-                  <button type="button" id="add-additional-btn" class="btn btn-secondary btn-sm">+ Add Section</button>
-                </div>
-                <div id="additional-list" class="repeater-list"></div>
+              <!-- Collapsible + Drag-to-Reorder Resume Sections -->
+              <p class="field-hint" style="margin-bottom: 8px;">Drag sections (⋮⋮) or use ↑ / ↓ buttons to reorder your resume.</p>
+              <div id="reorderable-sections" class="reorderable-sections">
+                <details class="sec-collapse" open data-sec-key="skills" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Skills</strong>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="skills" aria-label="Move Skills up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="skills" aria-label="Move Skills down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <div class="field" style="margin-bottom: 0;">
+                      <label for="skills">Skills (comma-separated)</label>
+                      <input
+                        id="skills"
+                        type="text"
+                        maxlength="1200"
+                        placeholder="Python, FastAPI, PostgreSQL, SQL, Git, Docker"
+                      />
+                      <div id="skill-categories-preview" class="field-hint"></div>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="sec-collapse" open data-sec-key="experience" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Experience</strong>
+                      <span id="count-experience" class="pill-note">1</span>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="experience" aria-label="Move Experience up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="experience" aria-label="Move Experience down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <p class="field-hint">Bullet formula: Action verb + task + real result (no fake numbers).</p>
+                    <div id="experience-list" class="repeater-list"></div>
+                    <button type="button" id="add-experience-btn" class="btn btn-secondary btn-sm" style="margin-top: 8px;">+ Add Experience</button>
+                  </div>
+                </details>
+
+                <details class="sec-collapse" open data-sec-key="projects" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Projects</strong>
+                      <span id="count-projects" class="pill-note">1</span>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="projects" aria-label="Move Projects up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="projects" aria-label="Move Projects down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <div id="projects-list" class="repeater-list"></div>
+                    <button type="button" id="add-project-btn" class="btn btn-secondary btn-sm" style="margin-top: 8px;">+ Add Project</button>
+                  </div>
+                </details>
+
+                <details class="sec-collapse" open data-sec-key="education" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Education</strong>
+                      <span id="count-education" class="pill-note">1</span>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="education" aria-label="Move Education up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="education" aria-label="Move Education down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <div id="education-list" class="repeater-list"></div>
+                    <button type="button" id="add-education-btn" class="btn btn-secondary btn-sm" style="margin-top: 8px;">+ Add Education</button>
+                  </div>
+                </details>
+
+                <details class="sec-collapse" data-sec-key="certifications" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Certifications</strong>
+                      <span id="count-certifications" class="pill-note">0</span>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="certifications" aria-label="Move Certifications up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="certifications" aria-label="Move Certifications down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <div id="certifications-list" class="repeater-list"></div>
+                    <button type="button" id="add-certification-btn" class="btn btn-secondary btn-sm" style="margin-top: 8px;">+ Add Certification</button>
+                  </div>
+                </details>
+
+                <details class="sec-collapse" data-sec-key="interests" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Hobbies &amp; Interests</strong>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="interests" aria-label="Move Interests up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="interests" aria-label="Move Interests down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <div class="form-grid">
+                      <div class="field">
+                        <label for="hobbies">Hobbies (comma-separated)</label>
+                        <input id="hobbies" type="text" maxlength="400" placeholder="Reading Books, Volleyball, Yoga" />
+                      </div>
+                      <div class="field">
+                        <label for="interests">Interests (comma-separated)</label>
+                        <input id="interests" type="text" maxlength="400" placeholder="Open Source, Embedded Systems" />
+                      </div>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="sec-collapse" data-sec-key="additional_sections" draggable="true">
+                  <summary class="sec-collapse-head">
+                    <span class="sec-head-left">
+                      <span class="drag-handle" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+                      <strong>Additional Sections</strong>
+                      <span id="count-additional" class="pill-note">0</span>
+                    </span>
+                    <span class="sec-reorder-btns">
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-up" data-sec="additional_sections" aria-label="Move Additional Sections up">↑</button>
+                      <button type="button" class="btn btn-ghost btn-sm move-sec-down" data-sec="additional_sections" aria-label="Move Additional Sections down">↓</button>
+                    </span>
+                  </summary>
+                  <div class="sec-collapse-body">
+                    <div id="additional-list" class="repeater-list"></div>
+                    <button type="button" id="add-additional-btn" class="btn btn-secondary btn-sm" style="margin-top: 8px;">+ Add Section</button>
+                  </div>
+                </details>
               </div>
 
               <div class="step-footer">
@@ -322,14 +479,12 @@
               </div>
             </section>
 
-            <!-- Step 2: Job Description & AI Improvement -->
+            <!-- Step 2: Job Description & AI Tailoring -->
             <section id="step-2" class="card step-pane hidden" aria-labelledby="step-2-heading">
               <div class="section-head">
                 <div>
                   <h2 id="step-2-heading">Step 2: Job Description</h2>
-                  <p class="muted">
-                    Paste a job description to tailor your resume.
-                  </p>
+                  <p class="muted">Rewords your text only. Never adds skills, employers, dates, or numbers.</p>
                 </div>
               </div>
 
@@ -337,7 +492,7 @@
                 <label for="builder-jd">Job Description (optional)</label>
                 <textarea
                   id="builder-jd"
-                  rows="8"
+                  rows="7"
                   maxlength="12000"
                   placeholder="Paste target job description here..."
                   aria-describedby="builder-jd-hint builder-jd-error"
@@ -365,10 +520,48 @@
                 <div id="changes-diff-list" class="diff-list"></div>
               </div>
 
+              <!-- Optional Truth-First Cover Letter Generator -->
+              <details id="cover-letter-panel" class="sec-collapse" style="margin-top: 14px;">
+                <summary class="sec-collapse-head">
+                  <strong>✉️ Cover Letter (Optional)</strong>
+                  <span class="field-hint">Truth-first draft from your resume</span>
+                </summary>
+                <div class="sec-collapse-body">
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="cl-company">Company</label>
+                      <input id="cl-company" type="text" maxlength="120" placeholder="Acme Corp" />
+                    </div>
+                    <div class="field">
+                      <label for="cl-role">Role Title</label>
+                      <input id="cl-role" type="text" maxlength="120" placeholder="Backend Engineer" />
+                    </div>
+                    <div class="field">
+                      <label for="cl-tone">Tone</label>
+                      <select id="cl-tone">
+                        <option value="professional">Professional</option>
+                        <option value="concise">Concise</option>
+                        <option value="enthusiastic">Enthusiastic</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="toolbar-actions" style="margin-bottom: 10px;">
+                    <button type="button" id="generate-cl-btn" class="btn btn-secondary">Generate Cover Letter</button>
+                    <button type="button" id="copy-cl-btn" class="btn btn-ghost btn-sm hidden">Copy Text</button>
+                    <button type="button" id="download-cl-btn" class="btn btn-ghost btn-sm hidden">Download TXT</button>
+                  </div>
+                  <p id="cl-status" class="field-hint" role="status" aria-live="polite"></p>
+                  <div id="cl-output-wrap" class="field hidden">
+                    <label for="cl-output">Generated Cover Letter</label>
+                    <textarea id="cl-output" rows="8"></textarea>
+                  </div>
+                </div>
+              </details>
+
               <div class="step-footer">
                 <button type="button" id="step-2-prev" class="btn btn-ghost">← Back</button>
                 <div class="toolbar-actions">
-                  <button type="button" id="step-2-skip" class="btn btn-secondary">Skip AI</button>
+                  <button type="button" id="step-2-skip" class="btn btn-secondary">Skip</button>
                   <button type="button" id="tailor-btn" class="btn btn-primary">Tailor with AI</button>
                 </div>
               </div>
@@ -381,8 +574,12 @@
                   <h2 id="step-3-heading">Step 3: Preview</h2>
                   <p class="muted">Pick a template. Preview matches PDF.</p>
                 </div>
-                <div id="tailor-toggle-wrap" class="toolbar-actions hidden">
-                  <button type="button" id="toggle-tailored-btn" class="btn btn-ghost">Use Original</button>
+                <div class="toolbar-actions">
+                  <span id="step3-page-badge" class="pill-note" aria-live="polite">~1 page</span>
+                  <button type="button" id="apply-ats-btn" class="btn btn-secondary btn-sm">Apply ATS Format</button>
+                  <div id="tailor-toggle-wrap" class="hidden">
+                    <button type="button" id="toggle-tailored-btn" class="btn btn-ghost">Use Original</button>
+                  </div>
                 </div>
               </div>
 
@@ -419,6 +616,8 @@
                 ></article>
               </div>
 
+              <div id="ats-checklist-step3" class="ats-checklist-card" aria-label="ATS readiness checklist"></div>
+
               <div class="step-footer">
                 <button type="button" id="step-3-prev" class="btn btn-ghost">← Back</button>
                 <button type="button" id="step-3-next" class="btn btn-primary">Next: Download →</button>
@@ -428,20 +627,40 @@
             <!-- Step 4: Download -->
             <section id="step-4" class="card step-pane hidden" aria-labelledby="step-4-heading">
               <h2 id="step-4-heading">Step 4: Download</h2>
-              <p class="muted">
-                Download your ATS-ready resume as PDF or DOCX.
-              </p>
+              <p class="muted">Export your ATS resume as PDF, DOCX, or plain TXT.</p>
 
-              <ul class="checklist" aria-label="ATS readiness checklist">
-                <li>Single-column ATS layout</li>
-                <li>Text-selectable vector PDF</li>
-                <li>Your original facts preserved</li>
-              </ul>
+              <div id="step4-warnings" class="warnings-banner hidden" role="status" aria-live="polite"></div>
+              <div id="ats-checklist-step4" class="ats-checklist-card" aria-label="ATS readiness checklist"></div>
 
               <div class="download-actions">
-                <button type="button" id="download-pdf-btn" class="btn btn-primary">Download PDF</button>
-                <button type="button" id="download-docx-btn" class="btn btn-secondary">Download DOCX</button>
-                <button type="button" id="print-pdf-btn" class="btn btn-ghost">Print PDF</button>
+                <button type="button" id="download-pdf-btn" class="btn btn-primary export-tile">
+                  <span aria-hidden="true">📄</span>
+                  <span class="export-tile-meta">
+                    <span data-export-label>Download PDF</span>
+                    <small>Single-column ATS</small>
+                  </span>
+                </button>
+                <button type="button" id="download-docx-btn" class="btn btn-secondary export-tile">
+                  <span aria-hidden="true">📝</span>
+                  <span class="export-tile-meta">
+                    <span data-export-label>Download DOCX</span>
+                    <small>Editable Word file</small>
+                  </span>
+                </button>
+                <button type="button" id="download-txt-btn" class="btn btn-secondary export-tile">
+                  <span aria-hidden="true">📃</span>
+                  <span class="export-tile-meta">
+                    <span data-export-label>Download TXT</span>
+                    <small>Works offline</small>
+                  </span>
+                </button>
+                <button type="button" id="print-pdf-btn" class="btn btn-ghost export-tile">
+                  <span aria-hidden="true">🖨️</span>
+                  <span class="export-tile-meta">
+                    <span>Print PDF</span>
+                    <small>Full Unicode fonts</small>
+                  </span>
+                </button>
               </div>
               <p id="download-status" class="field-hint" role="status" aria-live="polite"></p>
 
@@ -452,10 +671,15 @@
             </section>
           </div>
 
-          <!-- Sticky live mini preview on desktop during Steps 1 & 2 -->
+          <!-- Collapsible Live Preview Sidebar / Mobile Drawer -->
           <aside id="side-preview-card" class="studio-aside card" aria-label="Live draft preview">
             <div class="aside-head">
               <strong>Live Preview</strong>
+              <div class="stage-template-pills" role="group" aria-label="Quick template switch">
+                <button type="button" class="stage-pill is-active" data-stage-template="classic" aria-pressed="true">Classic</button>
+                <button type="button" class="stage-pill" data-stage-template="modern" aria-pressed="false">Modern</button>
+                <button type="button" class="stage-pill" data-stage-template="compact" aria-pressed="false">Compact</button>
+              </div>
               <button type="button" id="quick-preview-btn" class="btn btn-ghost btn-sm">Full Preview →</button>
             </div>
             <div class="aside-preview-wrap">
@@ -465,14 +689,14 @@
         </div>
       </section>
 
-      <!-- Simple, Clean Resume Analyzer -->
-      <section id="analyzer-panel" class="hidden" aria-label="Resume Analyzer"></section>
+      <!-- Clean Single-Page Resume Analyzer -->
+      <section id="analyzer-panel" class="hidden" aria-label="PDF Analyzer"></section>
     </main>
 
     <footer id="site-footer" class="site-footer">
       <div class="container">
         <p class="privacy-note">
-          Drafts stay in your browser. Uploaded resumes are not stored.
+          <strong>Privacy:</strong> Drafts &amp; versions stay in your browser. Only resume text &amp; job description go to AI; nothing is stored.
         </p>
       </div>
     </footer>

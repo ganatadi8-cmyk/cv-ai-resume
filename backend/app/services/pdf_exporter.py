@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import unicodedata
 
 from app.schemas.ai import ResumeProfileInput
 
@@ -72,22 +73,68 @@ TEMPLATES: dict[str, TemplateSpec] = {
 }
 
 
+_SYMBOL_REPLACEMENTS = {
+    "\u2022": "-",
+    "\u2013": "-",
+    "\u2014": "--",
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2026": "...",
+    "\u2192": "->",
+    "\u2190": "<-",
+    "\u2713": "*",
+    "\u2714": "*",
+    "\u2605": "*",
+    "\u20b9": "Rs.",
+    "\u20ac": "EUR",
+    "\u00a3": "GBP",
+    "\u00a0": " ",
+}
+
+
+def _normalize_pdf_text(text: str) -> tuple[str, bool]:
+    """Fold punctuation/diacritics to WinAnsi cleanly; flag remaining non-Latin characters."""
+    out = text or ""
+    for src, dst in _SYMBOL_REPLACEMENTS.items():
+        out = out.replace(src, dst)
+    out = unicodedata.normalize("NFKD", out)
+    # Remove combining marks after NFKD decomposition so accented Latin letters keep ASCII base
+    out = "".join(ch for ch in out if unicodedata.category(ch) != "Mn")
+    had_non_winansi = False
+    safe_chars: list[str] = []
+    for ch in out:
+        try:
+            ch.encode("cp1252", errors="strict")
+            safe_chars.append(ch)
+        except UnicodeEncodeError:
+            if not ch.isspace():
+                had_non_winansi = True
+            safe_chars.append("?")
+    return "".join(safe_chars), had_non_winansi
+
+
 def _to_winansi_escaped(text: str) -> str:
-    normalized = (
-        text.replace("\u2022", "-")
-        .replace("\u2013", "-")
-        .replace("\u2014", "--")
-        .replace("\u2018", "'")
-        .replace("\u2019", "'")
-        .replace("\u201c", '"')
-        .replace("\u201d", '"')
-    )
+    normalized, _ = _normalize_pdf_text(text)
     raw = normalized.encode("cp1252", errors="replace").decode("latin-1")
     return raw.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
+def profile_has_non_latin(profile: ResumeProfileInput) -> bool:
+    """Return True if any user resume field contains non-WinAnsi characters (e.g., CJK/Devanagari/Arabic)."""
+    _, non_win = _normalize_pdf_text(profile.model_dump_json())
+    return non_win
+
+
 def _approx_char_width(font_size: float, bold: bool = False) -> float:
     return font_size * (0.51 if bold else 0.46)
+
+
+def _split_long_token(token: str, max_chars: int) -> list[str]:
+    if len(token) <= max_chars:
+        return [token]
+    return [token[i : i + max_chars] for i in range(0, len(token), max_chars)]
 
 
 def _wrap_text(text: str, max_width: float, font_size: float, bold: bool = False) -> list[str]:
@@ -95,9 +142,12 @@ def _wrap_text(text: str, max_width: float, font_size: float, bold: bool = False
     if not words:
         return []
     max_chars = max(16, int(max_width / _approx_char_width(font_size, bold)))
+    expanded: list[str] = []
+    for word in words:
+        expanded.extend(_split_long_token(word, max_chars))
     lines: list[str] = []
-    current = words[0]
-    for word in words[1:]:
+    current = expanded[0]
+    for word in expanded[1:]:
         candidate = f"{current} {word}"
         if len(candidate) <= max_chars:
             current = candidate
@@ -448,7 +498,7 @@ def render_resume_pdf(profile: ResumeProfileInput) -> bytes:
         "additional_sections": render_additional,
     }
     order = [k for k in profile.section_order if k in section_renderers]
-    for default_key in ("education", "experience", "projects", "skills", "certifications", "interests", "additional_sections"):
+    for default_key in ("skills", "experience", "projects", "education", "certifications", "interests", "additional_sections"):
         if default_key not in order:
             order.append(default_key)
     for key in order:

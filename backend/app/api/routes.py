@@ -11,6 +11,8 @@ from app.core.rate_limit import enforce_ai_rate_limit
 from app.database.session import get_db
 from app.schemas import (
     ATSScoreSummary,
+    CoverLetterRequest,
+    CoverLetterResponse,
     ImproveRequest,
     ImproveResponse,
     ResumeProfileInput,
@@ -24,7 +26,7 @@ from app.services.ai_coach import (
     AICoachService,
 )
 from app.services.docx_exporter import render_resume_docx
-from app.services.pdf_exporter import render_resume_pdf
+from app.services.pdf_exporter import profile_has_non_latin, render_resume_pdf
 from app.services.resume_importer import ResumeImporter
 from app.services.scoring_engine import ScoringEngine
 from app.services.semantic_matcher import SemanticMatcher
@@ -296,13 +298,183 @@ def tailor_resume(
 def export_resume_pdf(profile: ResumeProfileInput) -> Response:
     pdf_bytes = render_resume_pdf(profile)
     slug = re.sub(r"[^a-z0-9]+", "-", profile.full_name.lower()).strip("-") or "resume"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{slug}-resume.pdf"',
+        "Cache-Control": "no-store",
+    }
+    if profile_has_non_latin(profile):
+        headers["X-Pdf-Unicode-Fallback"] = "true"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
+        headers=headers,
+    )
+
+
+def _render_plain_text_resume(profile: ResumeProfileInput) -> str:
+    lines: list[str] = [profile.full_name.strip()]
+    if profile.headline.strip():
+        lines.append(profile.headline.strip())
+    contacts = [
+        item.strip()
+        for item in [profile.email, profile.phone, profile.location, *profile.links]
+        if item and item.strip()
+    ]
+    if contacts:
+        lines.append(" | ".join(contacts))
+
+    def add_heading(title: str) -> None:
+        lines.append("")
+        lines.append(title.upper())
+        lines.append("-" * len(title))
+
+    def sec_summary() -> None:
+        if profile.summary.strip():
+            add_heading("Summary")
+            lines.append(profile.summary.strip())
+
+    def sec_experience() -> None:
+        if not profile.experience:
+            return
+        add_heading("Experience")
+        for exp in profile.experience:
+            head = " | ".join(p for p in (exp.company.strip(), exp.role.strip(), exp.location.strip(), exp.duration.strip()) if p)
+            if head:
+                lines.append(head)
+            for b in exp.bullets:
+                lines.append(f"  * {b}")
+
+    def sec_projects() -> None:
+        if not profile.projects:
+            return
+        add_heading("Projects")
+        for proj in profile.projects:
+            head = " | ".join(p for p in (proj.name.strip(), proj.year.strip(), proj.type.strip(), proj.tech.strip()) if p)
+            if head:
+                lines.append(head)
+            for b in proj.bullets:
+                lines.append(f"  * {b}")
+            if proj.learning_outcomes:
+                lines.append("  * Learning Outcomes: " + ", ".join(proj.learning_outcomes))
+            if proj.links:
+                lines.append("  * Links: " + ", ".join(proj.links))
+
+    def sec_education() -> None:
+        if not profile.education:
+            return
+        add_heading("Education")
+        for edu in profile.education:
+            row = " | ".join(p for p in (edu.institution.strip(), edu.degree.strip(), edu.year.strip(), edu.details.strip()) if p)
+            if row:
+                lines.append(row)
+
+    def sec_skills() -> None:
+        if profile.skill_categories:
+            add_heading("Skills")
+            for cat, vals in profile.skill_categories.items():
+                if vals:
+                    lines.append(f"  * {cat}: {', '.join(vals)}")
+        elif profile.skills:
+            add_heading("Skills")
+            lines.append(", ".join(profile.skills))
+
+    def sec_certs() -> None:
+        if not profile.certifications:
+            return
+        add_heading("Certifications")
+        for cert in profile.certifications:
+            cid = f"Credential ID: {cert.credential_id.strip()}" if cert.credential_id.strip() else ""
+            row = " | ".join(p for p in (cert.name.strip(), cert.issuer.strip(), cert.date.strip(), cid) if p)
+            if row:
+                lines.append(f"  * {row}")
+
+    def sec_interests() -> None:
+        if not profile.hobbies and not profile.interests:
+            return
+        add_heading("Hobbies & Interests")
+        if profile.hobbies:
+            lines.append("Hobbies: " + ", ".join(profile.hobbies))
+        if profile.interests:
+            lines.append("Interests: " + ", ".join(profile.interests))
+
+    def sec_additional() -> None:
+        for sec in profile.additional_sections:
+            if sec.content:
+                add_heading(sec.heading.strip() or "Additional")
+                for item in sec.content:
+                    lines.append(f"  * {item}")
+
+    sec_map = {
+        "summary": sec_summary,
+        "education": sec_education,
+        "experience": sec_experience,
+        "projects": sec_projects,
+        "skills": sec_skills,
+        "certifications": sec_certs,
+        "interests": sec_interests,
+        "additional_sections": sec_additional,
+    }
+    order = [k for k in profile.section_order if k in sec_map]
+    for k in ("summary", "skills", "experience", "projects", "education", "certifications", "interests", "additional_sections"):
+        if k not in order:
+            order.append(k)
+    for k in order:
+        sec_map[k]()
+    return "\n".join(lines).strip() + "\n"
+
+
+@router.post("/export-txt")
+def export_resume_txt(profile: ResumeProfileInput) -> Response:
+    txt_content = _render_plain_text_resume(profile)
+    slug = re.sub(r"[^a-z0-9]+", "-", profile.full_name.lower()).strip("-") or "resume"
+    return Response(
+        content=txt_content.encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="{slug}-resume.pdf"',
+            "Content-Disposition": f'attachment; filename="{slug}-resume.txt"',
             "Cache-Control": "no-store",
         },
+    )
+
+
+@router.post("/cover-letter", response_model=CoverLetterResponse)
+def generate_cover_letter_endpoint(
+    request: Request,
+    payload: CoverLetterRequest,
+    client_id: str | None = Depends(_normalize_client_id),
+    db: Session = Depends(get_db),
+) -> CoverLetterResponse:
+    cleaned_jd = cleaner.clean(payload.job_description)
+    if len(cleaned_jd) < 20:
+        raise HTTPException(status_code=400, detail="Job description must be at least 20 characters.")
+    profile_text = _profile_to_text(payload.profile)
+    if len(profile_text) < 30:
+        raise HTTPException(
+            status_code=400,
+            detail="Add resume details before generating a cover letter.",
+        )
+
+    enforce_ai_rate_limit(request, client_id, db)
+    skill_comparison = skills.compare(profile_text, cleaned_jd)
+    try:
+        output, provider, warnings = coach.generate_cover_letter(
+            profile=payload.profile,
+            job_description=cleaned_jd,
+            company_name=payload.company_name,
+            role_title=payload.role_title,
+            tone=payload.tone,
+            skills=skill_comparison,
+        )
+    except AICoachConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AICoachGenerationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return CoverLetterResponse(
+        cover_letter=output.cover_letter.strip(),
+        used_facts=output.used_facts,
+        ai_provider=provider,
+        validation_warnings=warnings,
     )
 
 

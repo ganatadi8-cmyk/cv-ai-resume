@@ -33,6 +33,7 @@ cors_kwargs = {
     "allow_origins": settings.cors_origins,
     "allow_methods": ["GET", "POST", "DELETE", "OPTIONS"],
     "allow_headers": ["Content-Type", "X-Client-Id"],
+    "expose_headers": ["Content-Disposition", "X-Pdf-Unicode-Fallback"],
 }
 if os.getenv("VERCEL") and not os.getenv("CORS_ORIGINS"):
     cors_kwargs["allow_origin_regex"] = r"^https://cv-ai-resume.*\.vercel\.app$"

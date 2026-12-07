@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 
 SKILL_ALIASES = {
-    "Python": ["python"],
+    "Python": ["python", "py"],
     "SQL": ["sql", "mysql"],
     "PostgreSQL": ["postgresql", "postgres", "pgvector"],
     "FastAPI": ["fastapi", "fast api"],
@@ -13,11 +13,11 @@ SKILL_ALIASES = {
     "Git": ["git", "github"],
     "NLP": ["nlp", "natural language processing"],
     "CI/CD": ["ci/cd", "continuous integration", "github actions"],
-    "JavaScript": ["javascript", "es6"],
-    "TypeScript": ["typescript"],
+    "JavaScript": ["javascript", "js", "es6"],
+    "TypeScript": ["typescript", "ts"],
     "React": ["react", "reactjs", "react.js"],
     "Next.js": ["next.js", "nextjs"],
-    "Node.js": ["node.js", "nodejs", "express"],
+    "Node.js": ["node.js", "nodejs", "node", "express"],
     "HTML": ["html", "html5"],
     "CSS": ["css", "css3"],
     "Tailwind CSS": ["tailwind", "tailwind css"],

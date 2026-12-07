@@ -134,7 +134,7 @@
           </div>
         </section>
 
-        <p class="ra-footer-note">🔒 Your resume is not stored.</p>
+        <p class="ra-footer-note">🔒 Resume &amp; job text go to AI only. Nothing is stored.</p>
       </div>
     `;
 

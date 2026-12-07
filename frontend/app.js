@@ -92,45 +92,123 @@ function defaultState() {
   };
 }
 
-function loadDraft() {
-  const base = defaultState();
-  try {
-    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    return {
-      ...base,
-      ...parsed,
-      skill_categories: parsed.skill_categories && typeof parsed.skill_categories === "object" ? parsed.skill_categories : {},
-      experience: Array.isArray(parsed.experience) && parsed.experience.length ? parsed.experience : base.experience,
-      projects: Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : base.projects,
-      education: Array.isArray(parsed.education) && parsed.education.length ? parsed.education : base.education,
-      certifications: Array.isArray(parsed.certifications) ? parsed.certifications : [],
-      additional_sections: Array.isArray(parsed.additional_sections) ? parsed.additional_sections : [],
-      section_order: Array.isArray(parsed.section_order) ? parsed.section_order : [],
-      acceptedChanges: parsed.acceptedChanges && typeof parsed.acceptedChanges === "object" ? parsed.acceptedChanges : {},
-    };
-  } catch {
-    return base;
+const ATS_SECTION_ORDER = [
+  "summary",
+  "skills",
+  "experience",
+  "projects",
+  "education",
+  "certifications",
+  "interests",
+  "additional_sections",
+];
+
+function repairLeakedHeaderSection(st) {
+  if ((st.full_name || "").trim() || !Array.isArray(st.additional_sections) || !st.additional_sections.length) {
+    return st;
   }
+  const idx = st.additional_sections.findIndex((sec) => {
+    const body = String(sec.contentText || "");
+    return /@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(body) || /(?:linkedin\.com|github\.com)/i.test(body);
+  });
+  if (idx === -1) return st;
+
+  const leaked = st.additional_sections[idx];
+  const heading = (leaked.heading || "").trim();
+  const lines = String(leaked.contentText || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  let nextName = heading && heading.toLowerCase() !== "additional details" ? heading : "";
+  let nextHeadline = st.headline || "";
+  let nextEmail = st.email || "";
+  let nextPhone = st.phone || "";
+  const locParts = [];
+  const linkParts = (st.links || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+  lines.forEach((line) => {
+    line.split("|").map((s) => s.trim()).filter(Boolean).forEach((seg) => {
+      const emailMatch = seg.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      if (emailMatch) {
+        if (!nextEmail) nextEmail = emailMatch[0];
+        return;
+      }
+      if (/^(?:https?:\/\/|www\.)|(?:linkedin\.com|github\.com|\.vercel\.app|\.netlify\.app|\.github\.io)/i.test(seg)) {
+        if (!linkParts.includes(seg)) linkParts.push(seg);
+        return;
+      }
+      const digits = seg.replace(/\D/g, "");
+      if (digits.length >= 8 && digits.length <= 15 && (seg.match(/[A-Za-z]/g) || []).length <= 3) {
+        if (!nextPhone) nextPhone = seg;
+        return;
+      }
+      if (!nextName && seg.split(/\s+/).length <= 5 && !/\d/.test(seg)) {
+        nextName = seg;
+      } else if (/(?:developer|engineer|undergraduate|student|intern|analyst|architect|designer)/i.test(seg)) {
+        nextHeadline = nextHeadline ? `${nextHeadline} | ${seg}` : seg;
+      } else {
+        locParts.push(seg);
+      }
+    });
+  });
+
+  if (!nextName && !nextEmail) return st;
+  const remaining = st.additional_sections.filter((_, i) => i !== idx);
+  return {
+    ...st,
+    full_name: nextName,
+    headline: nextHeadline,
+    email: nextEmail,
+    phone: nextPhone,
+    location: st.location || locParts.join(", "),
+    links: linkParts.join(", "),
+    additional_sections: remaining,
+  };
 }
 
-let state = loadDraft();
+function normalizeLoadedState(raw) {
+  const base = defaultState();
+  const parsed = raw && typeof raw === "object" ? raw : {};
+  return repairLeakedHeaderSection({
+    ...base,
+    ...parsed,
+    skill_categories: parsed.skill_categories && typeof parsed.skill_categories === "object" ? parsed.skill_categories : {},
+    experience: Array.isArray(parsed.experience) && parsed.experience.length ? parsed.experience : base.experience,
+    projects: Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : base.projects,
+    education: Array.isArray(parsed.education) && parsed.education.length ? parsed.education : base.education,
+    certifications: Array.isArray(parsed.certifications) ? parsed.certifications : [],
+    additional_sections: Array.isArray(parsed.additional_sections) ? parsed.additional_sections : [],
+    section_order: Array.isArray(parsed.section_order) ? parsed.section_order : [],
+    acceptedChanges: parsed.acceptedChanges && typeof parsed.acceptedChanges === "object" ? parsed.acceptedChanges : {},
+  });
+}
+
+let versionsStore = window.ResumeVersions
+  ? window.ResumeVersions.loadVersionsStore(defaultState)
+  : { activeId: "default", versions: [{ id: "default", name: "Main Resume", updatedAt: "", data: defaultState() }] };
+
+function getActiveVersionRecord() {
+  return versionsStore.versions.find((v) => v.id === versionsStore.activeId) || versionsStore.versions[0];
+}
+
+let state = normalizeLoadedState(getActiveVersionRecord()?.data);
+let isApiOnline = null;
+let dupUndoSnapshot = null;
+let lastDupReport = { totalCount: 0, exactCount: 0, nearCount: 0, summaryText: "No duplicates found." };
 
 const els = {
   autosaveStatus: document.querySelector("#autosave-status"),
-  mobileAutosave: document.querySelector("#mobile-autosave"),
   apiStatus: document.querySelector("#status"),
-  mobileStatus: document.querySelector("#mobile-status"),
+  apiRetryBtn: document.querySelector("#api-retry-btn"),
   themeToggle: document.querySelector("#theme-toggle"),
-  mobileThemeToggle: document.querySelector("#mobile-theme-toggle"),
   menuToggle: document.querySelector("#menu-toggle"),
   mobileMenu: document.querySelector("#mobile-menu"),
+  navBuilder: document.querySelector("#nav-builder"),
+  navAnalyzer: document.querySelector("#nav-analyzer"),
   navLinks: document.querySelectorAll("[data-nav-mode]"),
   ctaStartBuilder: document.querySelector("#cta-start-builder"),
-  ctaSwitchAnalyzer: document.querySelector("#cta-switch-analyzer"),
-  tabBuilder: document.querySelector("#tab-builder"),
-  tabAnalyzer: document.querySelector("#tab-analyzer"),
+  hideHeroBtn: document.querySelector("#hide-hero-btn"),
+  showHeroBtn: document.querySelector("#show-hero-btn"),
+  heroRestoreBar: document.querySelector("#hero-restore-bar"),
+  heroThumbs: document.querySelectorAll("[data-hero-template]"),
+  stagePills: document.querySelectorAll("[data-stage-template]"),
   builderHero: document.querySelector("#builder-hero"),
   builderPanel: document.querySelector("#builder-panel"),
   analyzerPanel: document.querySelector("#analyzer-panel"),
@@ -140,6 +218,8 @@ const els = {
   studioLayout: document.querySelector("#studio-layout"),
   sidePreviewCard: document.querySelector("#side-preview-card"),
   sideResumePreview: document.querySelector("#side-resume-preview"),
+  mobilePreviewToggle: document.querySelector("#mobile-preview-toggle"),
+  mobilePagePill: document.querySelector("#mobile-page-pill"),
   quickPreviewBtn: document.querySelector("#quick-preview-btn"),
   stepButtons: document.querySelectorAll(".step-btn"),
   stepPanes: {
@@ -148,8 +228,27 @@ const els = {
     3: document.querySelector("#step-3"),
     4: document.querySelector("#step-4"),
   },
+  versionSelect: document.querySelector("#version-select"),
+  versionNewBtn: document.querySelector("#version-new-btn"),
+  versionRenameBtn: document.querySelector("#version-rename-btn"),
+  versionDupBtn: document.querySelector("#version-dup-btn"),
+  versionDelBtn: document.querySelector("#version-del-btn"),
   loadSampleBtn: document.querySelector("#load-sample-btn"),
   resetDraftBtn: document.querySelector("#reset-draft-btn"),
+  focusManualBtn: document.querySelector("#focus-manual-btn"),
+  sectionProgressBadge: document.querySelector("#section-progress-badge"),
+  pageEstimateBadge: document.querySelector("#page-estimate-badge"),
+  step3PageBadge: document.querySelector("#step3-page-badge"),
+  applyAtsBtn: document.querySelector("#apply-ats-btn"),
+  scanDuplicatesBtn: document.querySelector("#scan-duplicates-btn"),
+  undoDuplicatesBtn: document.querySelector("#undo-duplicates-btn"),
+  duplicateNotice: document.querySelector("#duplicate-notice"),
+  toggleDupReviewBtn: document.querySelector("#toggle-dup-review-btn"),
+  duplicateReviewPanel: document.querySelector("#duplicate-review-panel"),
+  step1Warnings: document.querySelector("#step1-warnings"),
+  step4Warnings: document.querySelector("#step4-warnings"),
+  atsChecklistStep3: document.querySelector("#ats-checklist-step3"),
+  atsChecklistStep4: document.querySelector("#ats-checklist-step4"),
   importFile: document.querySelector("#import-resume-file"),
   importBtn: document.querySelector("#import-resume-btn"),
   pasteResumeText: document.querySelector("#paste-resume-text"),
@@ -161,11 +260,20 @@ const els = {
   email: document.querySelector("#email"),
   emailError: document.querySelector("#email-error"),
   phone: document.querySelector("#phone"),
+  phoneError: document.querySelector("#phone-error"),
   location: document.querySelector("#location"),
   links: document.querySelector("#links"),
   summary: document.querySelector("#summary"),
+  summaryCount: document.querySelector("#summary-count"),
+  summaryWarning: document.querySelector("#summary-warning"),
   skills: document.querySelector("#skills"),
   skillCategoriesPreview: document.querySelector("#skill-categories-preview"),
+  reorderableSections: document.querySelector("#reorderable-sections"),
+  countExperience: document.querySelector("#count-experience"),
+  countProjects: document.querySelector("#count-projects"),
+  countEducation: document.querySelector("#count-education"),
+  countCertifications: document.querySelector("#count-certifications"),
+  countAdditional: document.querySelector("#count-additional"),
   expList: document.querySelector("#experience-list"),
   projList: document.querySelector("#projects-list"),
   eduList: document.querySelector("#education-list"),
@@ -189,6 +297,15 @@ const els = {
   changesDiffList: document.querySelector("#changes-diff-list"),
   acceptAllBtn: document.querySelector("#accept-all-btn"),
   rejectAllBtn: document.querySelector("#reject-all-btn"),
+  clCompany: document.querySelector("#cl-company"),
+  clRole: document.querySelector("#cl-role"),
+  clTone: document.querySelector("#cl-tone"),
+  generateClBtn: document.querySelector("#generate-cl-btn"),
+  copyClBtn: document.querySelector("#copy-cl-btn"),
+  downloadClBtn: document.querySelector("#download-cl-btn"),
+  clStatus: document.querySelector("#cl-status"),
+  clOutputWrap: document.querySelector("#cl-output-wrap"),
+  clOutput: document.querySelector("#cl-output"),
   step2Prev: document.querySelector("#step-2-prev"),
   step2Skip: document.querySelector("#step-2-skip"),
   tailorBtn: document.querySelector("#tailor-btn"),
@@ -200,6 +317,7 @@ const els = {
   step3Next: document.querySelector("#step-3-next"),
   downloadPdfBtn: document.querySelector("#download-pdf-btn"),
   downloadDocxBtn: document.querySelector("#download-docx-btn"),
+  downloadTxtBtn: document.querySelector("#download-txt-btn"),
   printPdfBtn: document.querySelector("#print-pdf-btn"),
   downloadStatus: document.querySelector("#download-status"),
   step4Prev: document.querySelector("#step-4-prev"),
@@ -245,14 +363,29 @@ function closeMobileMenu() {
 }
 
 function persistDraft() {
-  const label = "Draft saved locally";
-  try {
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(state));
-    els.autosaveStatus.textContent = label;
-    if (els.mobileAutosave) els.mobileAutosave.textContent = label;
-  } catch {
-    els.autosaveStatus.textContent = "Local storage unavailable";
-    if (els.mobileAutosave) els.mobileAutosave.textContent = "Local storage unavailable";
+  const active = getActiveVersionRecord();
+  if (active) {
+    active.data = state;
+    active.updatedAt = new Date().toISOString();
+  }
+  const ok = window.ResumeVersions
+    ? window.ResumeVersions.saveVersionsStore(versionsStore)
+    : false;
+  if (els.autosaveStatus) {
+    els.autosaveStatus.textContent = ok ? "Draft saved" : "Storage unavailable";
+  }
+}
+
+function renderVersionSelect() {
+  if (!els.versionSelect) return;
+  els.versionSelect.innerHTML = versionsStore.versions
+    .map(
+      (v) =>
+        `<option value="${escapeHtml(v.id)}" ${v.id === versionsStore.activeId ? "selected" : ""}>${escapeHtml(v.name)}</option>`
+    )
+    .join("");
+  if (els.versionDelBtn) {
+    els.versionDelBtn.disabled = versionsStore.versions.length <= 1;
   }
 }
 
@@ -266,19 +399,28 @@ function showAlert(message, isSuccess = false) {
   els.builderAlert.className = isSuccess ? "alert is-success" : "alert";
 }
 
+function setHeroCollapsed(collapsed) {
+  els.builderHero?.classList.toggle("hidden", collapsed);
+  els.heroRestoreBar?.classList.toggle("hidden", !collapsed);
+  try {
+    window.localStorage.setItem("gd_hero_hidden", collapsed ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function switchMode(mode) {
   const isBuilder = mode === "builder";
-  els.builderHero?.classList.toggle("hidden", !isBuilder);
+  const heroHidden = window.localStorage?.getItem("gd_hero_hidden") === "1";
+  els.builderHero?.classList.toggle("hidden", !isBuilder || heroHidden);
+  els.heroRestoreBar?.classList.toggle("hidden", !isBuilder || !heroHidden);
   els.builderPanel.classList.toggle("hidden", !isBuilder);
   els.analyzerPanel.classList.toggle("hidden", isBuilder);
   els.siteFooter?.classList.toggle("hidden", !isBuilder);
-  els.tabBuilder.classList.toggle("is-active", isBuilder);
-  els.tabAnalyzer.classList.toggle("is-active", !isBuilder);
-  els.tabBuilder.setAttribute("aria-pressed", String(isBuilder));
-  els.tabAnalyzer.setAttribute("aria-pressed", String(!isBuilder));
-  document.querySelectorAll(".nav-link").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.navMode === mode);
-  });
+  els.navBuilder?.classList.toggle("is-active", isBuilder);
+  els.navAnalyzer?.classList.toggle("is-active", !isBuilder);
+  els.navBuilder?.setAttribute("aria-pressed", String(isBuilder));
+  els.navAnalyzer?.setAttribute("aria-pressed", String(!isBuilder));
   closeMobileMenu();
 }
 
@@ -425,19 +567,126 @@ function buildProfilePayload({ useTailoredCopy = false } = {}) {
   };
 }
 
+function collectValidationWarnings() {
+  const warnings = [];
+  const email = state.email.trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    warnings.push("Email format looks invalid.");
+  }
+  const phone = state.phone.trim();
+  const phoneDigits = phone.replace(/\D/g, "");
+  if (phone && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
+    warnings.push("Phone number should contain 7–15 digits.");
+  }
+  if (state.summary.trim().length > 500) {
+    warnings.push("Summary is over 500 characters; consider shortening to 2–3 lines.");
+  }
+  const missingBullets = (state.experience || []).filter(
+    (e) => (e.role.trim() || e.company.trim()) && !splitLines(e.bulletsText).length
+  );
+  if (missingBullets.length) {
+    warnings.push(`${missingBullets.length} experience entr${missingBullets.length > 1 ? "ies lack" : "y lacks"} bullet descriptions.`);
+  }
+  return warnings;
+}
+
+function updateValidationAndMetrics(profile) {
+  const email = state.email.trim();
+  const emailInvalid = Boolean(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+  if (els.emailError) {
+    els.emailError.textContent = emailInvalid ? "Enter a valid email address." : "";
+  }
+
+  const phone = state.phone.trim();
+  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneInvalid = Boolean(phone && (phoneDigits.length < 7 || phoneDigits.length > 15));
+  if (els.phoneError) {
+    els.phoneError.textContent = phoneInvalid ? "Enter 7–15 phone digits." : "";
+  }
+
+  const sumLen = state.summary.trim().length;
+  if (els.summaryCount) {
+    els.summaryCount.textContent = `${sumLen} / 500 recommended`;
+  }
+  if (els.summaryWarning) {
+    els.summaryWarning.textContent = sumLen > 500 ? "Summary is long; keep under 500 characters for best scannability." : "";
+  }
+
+  const completed = [
+    Boolean(state.full_name.trim() && (state.email.trim() || state.phone.trim())),
+    Boolean(state.summary.trim()),
+    Boolean(state.skills.trim() || Object.keys(state.skill_categories || {}).length),
+    Boolean((state.experience || []).some((e) => e.role.trim() || e.company.trim() || splitLines(e.bulletsText).length)),
+    Boolean((state.projects || []).some((p) => p.name.trim())),
+    Boolean((state.education || []).some((ed) => ed.degree.trim() || ed.institution.trim())),
+    Boolean((state.certifications || []).some((c) => c.name.trim())),
+  ].filter(Boolean).length;
+  if (els.sectionProgressBadge) {
+    els.sectionProgressBadge.textContent = `${completed} of 7 sections complete`;
+  }
+
+  const pageEst = window.ResumeVersions
+    ? window.ResumeVersions.estimateResumePages(profile)
+    : { pages: 1, level: "ok", message: "~1 page" };
+
+  [els.pageEstimateBadge, els.step3PageBadge, els.mobilePagePill].forEach((badge) => {
+    if (!badge) return;
+    badge.textContent = pageEst.pages > 1.05 ? `~${pageEst.pages} pages` : "~1 page";
+    badge.title = pageEst.message;
+  });
+
+  const warnings = collectValidationWarnings();
+  if (pageEst.level !== "ok") {
+    warnings.push(pageEst.message);
+  }
+  [els.step1Warnings, els.step4Warnings].forEach((banner) => {
+    if (!banner) return;
+    if (!warnings.length) {
+      banner.innerHTML = "";
+      banner.classList.add("hidden");
+      return;
+    }
+    banner.innerHTML = `<strong>Warnings (won't block download):</strong><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`;
+    banner.classList.remove("hidden");
+  });
+
+  if (window.ResumeDuplicates) {
+    lastDupReport = window.ResumeDuplicates.findResumeDuplicates(state);
+    if (els.duplicateNotice) {
+      els.duplicateNotice.textContent = lastDupReport.summaryText;
+    }
+    if (els.toggleDupReviewBtn) {
+      els.toggleDupReviewBtn.classList.toggle("hidden", lastDupReport.totalCount === 0);
+    }
+    if (lastDupReport.totalCount === 0 && els.duplicateReviewPanel) {
+      els.duplicateReviewPanel.classList.add("hidden");
+    }
+  }
+
+  if (window.ResumeVersions) {
+    const checks = window.ResumeVersions.evaluateAtsChecklist(profile, pageEst, lastDupReport);
+    const checklistHtml = `
+      <strong>ATS Readiness Checklist</strong>
+      <ul class="ats-checklist-items">
+        ${checks
+          .map(
+            (item) =>
+              `<li><span aria-hidden="true">${item.passed ? "✅" : "⚠️"}</span><span>${escapeHtml(item.label)}</span></li>`
+          )
+          .join("")}
+      </ul>
+    `;
+    if (els.atsChecklistStep3) els.atsChecklistStep3.innerHTML = checklistHtml;
+    if (els.atsChecklistStep4) els.atsChecklistStep4.innerHTML = checklistHtml;
+  }
+}
+
 function validateDetailsStep() {
   let valid = true;
   els.fullNameError.textContent = "";
-  els.emailError.textContent = "";
 
   if (!state.full_name.trim()) {
     els.fullNameError.textContent = "Please enter your full name.";
-    valid = false;
-  }
-
-  const email = state.email.trim();
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    els.emailError.textContent = "Please enter a valid email address.";
     valid = false;
   }
 
@@ -454,6 +703,7 @@ function validateDetailsStep() {
     showAlert("");
   }
 
+  updateValidationAndMetrics(profile);
   return valid;
 }
 
@@ -489,7 +739,33 @@ function goToStep(targetStep) {
   renderPreview();
 }
 
+function renderBulletReorderList(group, entryIndex, bulletsText) {
+  const bullets = splitLines(bulletsText);
+  if (bullets.length < 2) return "";
+  return `
+    <div class="bullet-reorder-list" aria-label="Reorder bullet points">
+      ${bullets
+        .map(
+          (b, bIdx) => `
+          <div class="bullet-reorder-item" draggable="true" data-bullet-group="${group}" data-entry-index="${entryIndex}" data-bullet-index="${bIdx}">
+            <span class="drag-handle" aria-hidden="true">⋮⋮</span>
+            <span class="bullet-reorder-text" title="${escapeHtml(b)}">${escapeHtml(b)}</span>
+            <button type="button" class="btn btn-ghost btn-sm move-bullet-up" data-bullet-group="${group}" data-entry-index="${entryIndex}" data-bullet-index="${bIdx}" aria-label="Move bullet ${bIdx + 1} up" ${bIdx === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="btn btn-ghost btn-sm move-bullet-down" data-bullet-group="${group}" data-entry-index="${entryIndex}" data-bullet-index="${bIdx}" aria-label="Move bullet ${bIdx + 1} down" ${bIdx === bullets.length - 1 ? "disabled" : ""}>↓</button>
+          </div>`
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 function renderRepeaters() {
+  if (els.countExperience) els.countExperience.textContent = String((state.experience || []).filter((e) => e.role.trim() || e.company.trim() || splitLines(e.bulletsText).length).length);
+  if (els.countProjects) els.countProjects.textContent = String((state.projects || []).filter((p) => p.name.trim()).length);
+  if (els.countEducation) els.countEducation.textContent = String((state.education || []).filter((ed) => ed.degree.trim() || ed.institution.trim()).length);
+  if (els.countCertifications) els.countCertifications.textContent = String((state.certifications || []).filter((c) => c.name.trim()).length);
+  if (els.countAdditional) els.countAdditional.textContent = String((state.additional_sections || []).filter((a) => a.heading.trim() || splitLines(a.contentText).length).length);
+
   els.expList.innerHTML = state.experience
     .map(
       (item, idx) => `
@@ -518,7 +794,8 @@ function renderRepeaters() {
         </div>
         <div class="field">
           <label for="exp-bullets-${idx}">Accomplishments (one bullet per line)</label>
-          <textarea id="exp-bullets-${idx}" rows="3" data-group="experience" data-index="${idx}" data-field="bulletsText" placeholder="Built FastAPI REST endpoints serving 5k daily requests">${escapeHtml(item.bulletsText)}</textarea>
+          <textarea id="exp-bullets-${idx}" rows="3" data-group="experience" data-index="${idx}" data-field="bulletsText" placeholder="Built 6 FastAPI endpoints for search, cutting query latency by 38%">${escapeHtml(item.bulletsText)}</textarea>
+          ${renderBulletReorderList("experience", idx, item.bulletsText)}
         </div>
       </div>`
     )
@@ -556,7 +833,8 @@ function renderRepeaters() {
         </div>
         <div class="field">
           <label for="proj-bullets-${idx}">Highlights (one bullet per line)</label>
-          <textarea id="proj-bullets-${idx}" rows="3" data-group="projects" data-index="${idx}" data-field="bulletsText" placeholder="Implemented JWT auth and chunked uploads">${escapeHtml(item.bulletsText)}</textarea>
+          <textarea id="proj-bullets-${idx}" rows="3" data-group="projects" data-index="${idx}" data-field="bulletsText" placeholder="Implemented JWT auth and chunked PDF uploads up to 100 MB">${escapeHtml(item.bulletsText)}</textarea>
+          ${renderBulletReorderList("projects", idx, item.bulletsText)}
         </div>
       </div>`
     )
@@ -666,6 +944,8 @@ function hydrateBuilderInputs() {
   }
   els.builderJd.value = state.job_description;
   els.builderJdCount.textContent = `${state.job_description.length} / 12,000`;
+  renderVersionSelect();
+  applySectionOrderToDom();
   renderRepeaters();
   renderTailorInsights();
   updateTemplateButtons();
@@ -703,12 +983,16 @@ function renderTailorInsights() {
 
     els.tailorInsights.innerHTML = `
       <div class="section-head" style="margin-bottom: 8px;">
-        <strong>ATS Score: ${escapeHtml(ats.score ?? 0)}%</strong>
+        <strong>Job Match: ${escapeHtml(ats.score ?? 0)}%</strong>
         <span class="field-hint">${escapeHtml(imp.ai_provider)}${imp.cache_hit ? " (cached)" : ""}${imp.fallback_used ? " (fallback)" : ""}</span>
       </div>
       <p class="field-hint">Matched keywords:</p>
       <div class="chip-row">${matchedChips || '<span class="field-hint">None</span>'}</div>
-      ${gapChips ? `<p class="field-hint">Missing keywords:</p><div class="chip-row">${gapChips}</div>` : ""}
+      ${
+        gapChips
+          ? `<p class="field-hint">Missing keywords (only add if you truly have that skill):</p><div class="chip-row">${gapChips}</div>`
+          : ""
+      }
       ${suggestions ? `<p class="field-hint"><strong>Suggestions:</strong></p><ul class="clean-list">${suggestions}</ul>` : ""}
     `;
     els.tailorInsights.classList.remove("hidden");
@@ -805,6 +1089,16 @@ function updateTemplateButtons() {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
+  els.heroThumbs?.forEach((btn) => {
+    const active = btn.dataset.heroTemplate === state.template;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  els.stagePills?.forEach((btn) => {
+    const active = btn.dataset.stageTemplate === state.template;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
 }
 
 function buildResumeMarkup(profile) {
@@ -817,7 +1111,7 @@ function buildResumeMarkup(profile) {
       `<a class="resume-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`
     );
   });
-  const contacts = contactTokens.join(" &middot; ");
+  const contacts = contactTokens.join(" | ");
 
   const renderSummary = () =>
     profile.summary
@@ -855,13 +1149,14 @@ function buildResumeMarkup(profile) {
               (exp) => `
             <div class="resume-entry">
               <div class="resume-entry-title">
-                <span>${escapeHtml(exp.company)}</span>
+                <span>${escapeHtml(exp.role)}${exp.company ? ` — ${escapeHtml(exp.company)}` : ""}</span>
                 <span>${escapeHtml(exp.duration)}</span>
               </div>
-              <div class="resume-entry-title" style="font-weight: 500;">
-                <span>${escapeHtml(exp.role)}</span>
-                <span class="muted">${escapeHtml(exp.location || "")}</span>
-              </div>
+              ${
+                exp.location
+                  ? `<p class="muted" style="margin: 0 0 4px;">${escapeHtml(exp.location)}</p>`
+                  : ""
+              }
               ${
                 exp.bullets?.length
                   ? `<ul>${exp.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
@@ -920,14 +1215,12 @@ function buildResumeMarkup(profile) {
     if (catEntries.length) {
       return `<section>
         <h3>Skills</h3>
-        <ul>
-          ${catEntries
-            .map(
-              ([cat, vals]) =>
-                `<li><strong>${escapeHtml(cat)}:</strong> ${escapeHtml(vals.join(", "))}</li>`
-            )
-            .join("")}
-        </ul>
+        ${catEntries
+          .map(
+            ([cat, vals]) =>
+              `<p class="resume-skill-line"><strong>${escapeHtml(cat)}:</strong> ${escapeHtml(vals.join(", "))}</p>`
+          )
+          .join("")}
       </section>`;
     }
     return profile.skills.length
@@ -996,8 +1289,8 @@ function buildResumeMarkup(profile) {
   (profile.section_order || []).forEach((k) => {
     if (sectionMap[k] && !order.includes(k)) order.push(k);
   });
-  Object.keys(sectionMap).forEach((k) => {
-    if (!order.includes(k)) order.push(k);
+  ATS_SECTION_ORDER.forEach((k) => {
+    if (sectionMap[k] && !order.includes(k)) order.push(k);
   });
 
   return `
@@ -1017,15 +1310,12 @@ function renderPreview() {
     els.sideResumePreview.className = `resume-sheet resume-mini template-${profile.template}`;
     els.sideResumePreview.innerHTML = markup;
   }
+  updateValidationAndMetrics(profile);
 }
 
 // Theme & Navigation listeners
 initTheme();
 els.themeToggle?.addEventListener("click", toggleTheme);
-els.mobileThemeToggle?.addEventListener("click", () => {
-  toggleTheme();
-  closeMobileMenu();
-});
 els.menuToggle?.addEventListener("click", () => {
   const expanded = els.menuToggle.getAttribute("aria-expanded") === "true";
   els.menuToggle.setAttribute("aria-expanded", String(!expanded));
@@ -1033,6 +1323,113 @@ els.menuToggle?.addEventListener("click", () => {
 });
 els.navLinks.forEach((btn) => {
   btn.addEventListener("click", () => switchMode(btn.dataset.navMode));
+});
+
+function applySectionOrderToDom() {
+  if (!els.reorderableSections) return;
+  const children = Array.from(els.reorderableSections.querySelectorAll("details[data-sec-key]"));
+  const defaultOrder = children.map((el) => el.dataset.secKey);
+  const effective = [];
+  (state.section_order || []).forEach((k) => {
+    if (defaultOrder.includes(k) && !effective.includes(k)) effective.push(k);
+  });
+  defaultOrder.forEach((k) => {
+    if (!effective.includes(k)) effective.push(k);
+  });
+  effective.forEach((key) => {
+    const node = children.find((el) => el.dataset.secKey === key);
+    if (node) els.reorderableSections.appendChild(node);
+  });
+}
+
+function moveSectionOrder(key, direction) {
+  const container = els.reorderableSections;
+  if (!container) return;
+  const order = Array.from(container.querySelectorAll("details[data-sec-key]")).map((el) => el.dataset.secKey);
+  const idx = order.indexOf(key);
+  if (idx === -1) return;
+  const targetIdx = idx + direction;
+  if (targetIdx < 0 || targetIdx >= order.length) return;
+  [order[idx], order[targetIdx]] = [order[targetIdx], order[idx]];
+  state.section_order = ["summary", ...order];
+  applySectionOrderToDom();
+  persistDraft();
+  renderPreview();
+}
+
+function moveBulletItem(group, entryIndex, bulletIndex, targetIndex) {
+  const entry = state[group]?.[entryIndex];
+  if (!entry) return;
+  const bullets = splitLines(entry.bulletsText);
+  if (bulletIndex < 0 || bulletIndex >= bullets.length || targetIndex < 0 || targetIndex >= bullets.length) return;
+  const [moved] = bullets.splice(bulletIndex, 1);
+  bullets.splice(targetIndex, 0, moved);
+  entry.bulletsText = bullets.join("\n");
+  renderRepeaters();
+  persistDraft();
+  renderPreview();
+}
+
+let draggedSectionKey = null;
+els.reorderableSections?.addEventListener("dragstart", (event) => {
+  const secEl = event.target.closest("details[data-sec-key]");
+  if (!secEl || event.target.closest(".bullet-reorder-item")) return;
+  draggedSectionKey = secEl.dataset.secKey;
+  secEl.classList.add("is-dragging");
+});
+els.reorderableSections?.addEventListener("dragend", (event) => {
+  const secEl = event.target.closest("details[data-sec-key]");
+  secEl?.classList.remove("is-dragging");
+  draggedSectionKey = null;
+});
+els.reorderableSections?.addEventListener("dragover", (event) => {
+  if (!draggedSectionKey) return;
+  event.preventDefault();
+});
+els.reorderableSections?.addEventListener("drop", (event) => {
+  if (!draggedSectionKey) return;
+  const targetEl = event.target.closest("details[data-sec-key]");
+  if (!targetEl || targetEl.dataset.secKey === draggedSectionKey) return;
+  event.preventDefault();
+  const order = Array.from(els.reorderableSections.querySelectorAll("details[data-sec-key]")).map((el) => el.dataset.secKey);
+  const fromIdx = order.indexOf(draggedSectionKey);
+  const toIdx = order.indexOf(targetEl.dataset.secKey);
+  if (fromIdx === -1 || toIdx === -1) return;
+  const [moved] = order.splice(fromIdx, 1);
+  order.splice(toIdx, 0, moved);
+  state.section_order = ["summary", ...order];
+  applySectionOrderToDom();
+  persistDraft();
+  renderPreview();
+});
+
+let draggedBullet = null;
+document.addEventListener("dragstart", (event) => {
+  const itemEl = event.target.closest(".bullet-reorder-item");
+  if (!itemEl) return;
+  event.stopPropagation();
+  draggedBullet = {
+    group: itemEl.dataset.bulletGroup,
+    entryIndex: Number(itemEl.dataset.entryIndex),
+    bulletIndex: Number(itemEl.dataset.bulletIndex),
+  };
+});
+document.addEventListener("dragover", (event) => {
+  if (!draggedBullet) return;
+  if (event.target.closest(".bullet-reorder-item")) event.preventDefault();
+});
+document.addEventListener("drop", (event) => {
+  if (!draggedBullet) return;
+  const targetEl = event.target.closest(".bullet-reorder-item");
+  if (!targetEl) return;
+  event.preventDefault();
+  const tGroup = targetEl.dataset.bulletGroup;
+  const tEntry = Number(targetEl.dataset.entryIndex);
+  const tBullet = Number(targetEl.dataset.bulletIndex);
+  if (tGroup === draggedBullet.group && tEntry === draggedBullet.entryIndex) {
+    moveBulletItem(tGroup, tEntry, draggedBullet.bulletIndex, tBullet);
+  }
+  draggedBullet = null;
 });
 
 // Builder input listeners
@@ -1076,12 +1473,44 @@ document.addEventListener("input", (event) => {
     state[group][index][field] = target.value;
     persistDraft();
     renderPreview();
+    if (field === "bulletsText") {
+      const card = target.closest(".entry-card");
+      const existingList = card?.querySelector(".bullet-reorder-list");
+      const newHtml = renderBulletReorderList(group, index, target.value);
+      if (existingList && newHtml) {
+        existingList.outerHTML = newHtml;
+      } else if (existingList && !newHtml) {
+        existingList.remove();
+      } else if (!existingList && newHtml) {
+        target.insertAdjacentHTML("afterend", newHtml);
+      }
+    }
   }
 });
 
 document.addEventListener("click", (event) => {
   const btn = event.target.closest("button");
   if (!btn) return;
+  if (btn.classList.contains("move-sec-up")) {
+    event.preventDefault();
+    moveSectionOrder(btn.dataset.sec, -1);
+    return;
+  }
+  if (btn.classList.contains("move-sec-down")) {
+    event.preventDefault();
+    moveSectionOrder(btn.dataset.sec, 1);
+    return;
+  }
+  if (btn.classList.contains("move-bullet-up")) {
+    const bIdx = Number(btn.dataset.bulletIndex);
+    moveBulletItem(btn.dataset.bulletGroup, Number(btn.dataset.entryIndex), bIdx, bIdx - 1);
+    return;
+  }
+  if (btn.classList.contains("move-bullet-down")) {
+    const bIdx = Number(btn.dataset.bulletIndex);
+    moveBulletItem(btn.dataset.bulletGroup, Number(btn.dataset.entryIndex), bIdx, bIdx + 1);
+    return;
+  }
   const idx = Number(btn.dataset.index);
   if (btn.classList.contains("remove-exp") && state.experience.length > 1) {
     state.experience.splice(idx, 1);
@@ -1198,6 +1627,221 @@ els.resetDraftBtn.addEventListener("click", () => {
   showAlert("Draft cleared.", true);
 });
 
+function renderDuplicatePanel(openPanel = false) {
+  if (!window.ResumeDuplicates || !els.duplicateReviewPanel) return;
+  const report = window.ResumeDuplicates.findResumeDuplicates(state);
+  lastDupReport = report;
+  if (els.duplicateNotice) {
+    els.duplicateNotice.textContent = report.summaryText;
+  }
+  els.toggleDupReviewBtn?.classList.toggle("hidden", report.totalCount === 0);
+
+  if (report.totalCount === 0) {
+    els.duplicateReviewPanel.innerHTML = `<p class="muted" style="margin:0;">No duplicates or repeated import lines found.</p>`;
+    if (!openPanel) els.duplicateReviewPanel.classList.add("hidden");
+    return;
+  }
+
+  const exactSkillText = report.skillDupes.map((d) => `${d.duplicate} (matches ${d.kept})`).join(", ");
+  const exactOtherCount =
+    (report.hobbyDupes?.length || 0) +
+    (report.interestDupes?.length || 0) +
+    (report.certDupes?.length || 0);
+  const nearBulletCards = report.similarBullets
+    .map(
+      (pair) => `
+      <div class="dup-pair-card" data-dup-id="${escapeHtml(pair.id)}">
+        <div class="section-head" style="margin-bottom:4px;">
+          <strong>Similar Bullet (${Math.round(pair.similarity * 100)}% match)</strong>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-ghost btn-sm dup-keep-both" data-dup-id="${escapeHtml(pair.id)}">Keep both</button>
+            <button type="button" class="btn btn-secondary btn-sm dup-remove-b" data-dup-id="${escapeHtml(pair.id)}">Remove second</button>
+            <button type="button" class="btn btn-secondary btn-sm dup-remove-a" data-dup-id="${escapeHtml(pair.id)}">Remove first</button>
+          </div>
+        </div>
+        <div class="dup-side-grid">
+          <div class="diff-box"><span class="diff-box-label">${escapeHtml(pair.a.sourceLabel)}</span>${escapeHtml(pair.a.text)}</div>
+          <div class="diff-box"><span class="diff-box-label">${escapeHtml(pair.b.sourceLabel)}</span>${escapeHtml(pair.b.text)}</div>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const entryCards = report.entryDupes
+    .map(
+      (pair) => `
+      <div class="dup-pair-card">
+        <div class="section-head" style="margin-bottom:0;">
+          <span><strong>Possible duplicate ${escapeHtml(pair.group)}:</strong> ${escapeHtml(pair.title)}</span>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-ghost btn-sm dup-keep-entry" data-dup-id="${escapeHtml(pair.id)}">Keep both</button>
+            <button type="button" class="btn btn-primary btn-sm dup-merge-entry" data-dup-id="${escapeHtml(pair.id)}">Merge entries</button>
+          </div>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  els.duplicateReviewPanel.innerHTML = `
+    <div class="section-head" style="margin-bottom:6px;">
+      <strong>Review Duplicates (${escapeHtml(report.summaryText)})</strong>
+      ${
+        report.exactCount > 0
+          ? `<button type="button" id="remove-all-exact-btn" class="btn btn-primary btn-sm">Remove all exact duplicates (${report.exactCount})</button>`
+          : ""
+      }
+    </div>
+    ${exactSkillText ? `<p class="field-hint" style="margin:0;">Exact/variant skill repeats: ${escapeHtml(exactSkillText)}</p>` : ""}
+    ${exactOtherCount ? `<p class="field-hint" style="margin:0;">${exactOtherCount} exact repeated item(s) across hobbies, interests, or certifications.</p>` : ""}
+    ${report.exactBullets.length ? `<p class="field-hint" style="margin:0;">${report.exactBullets.length} exact repeated bullet(s) found.</p>` : ""}
+    ${report.importNoise.length ? `<p class="field-hint" style="margin:0;">${report.importNoise.length} repeated header/footer line(s) from import found.</p>` : ""}
+    ${nearBulletCards}
+    ${entryCards}
+  `;
+
+  if (openPanel) {
+    els.duplicateReviewPanel.classList.remove("hidden");
+  }
+}
+
+els.scanDuplicatesBtn?.addEventListener("click", () => {
+  renderDuplicatePanel(true);
+});
+
+els.toggleDupReviewBtn?.addEventListener("click", () => {
+  const isHidden = els.duplicateReviewPanel?.classList.contains("hidden");
+  renderDuplicatePanel(isHidden);
+  if (!isHidden) {
+    els.duplicateReviewPanel?.classList.add("hidden");
+  }
+});
+
+els.undoDuplicatesBtn?.addEventListener("click", () => {
+  if (!dupUndoSnapshot) return;
+  state = normalizeLoadedState(dupUndoSnapshot);
+  dupUndoSnapshot = null;
+  els.undoDuplicatesBtn.classList.add("hidden");
+  hydrateBuilderInputs();
+  persistDraft();
+  renderDuplicatePanel(false);
+  showAlert("Previous state restored (undo complete).", true);
+});
+
+els.duplicateReviewPanel?.addEventListener("click", (event) => {
+  if (!window.ResumeDuplicates) return;
+  const btn = event.target.closest("button");
+  if (!btn) return;
+
+  if (btn.id === "remove-all-exact-btn") {
+    dupUndoSnapshot = JSON.parse(JSON.stringify(state));
+    const { nextState, removedCount } = window.ResumeDuplicates.removeAllExactDuplicates(state);
+    state = normalizeLoadedState(nextState);
+    els.undoDuplicatesBtn?.classList.remove("hidden");
+    hydrateBuilderInputs();
+    persistDraft();
+    renderDuplicatePanel(lastDupReport.nearCount > 0);
+    showAlert(`Removed ${removedCount} exact duplicate item(s).`, true);
+    return;
+  }
+
+  const dupId = btn.dataset.dupId;
+  const report = window.ResumeDuplicates.findResumeDuplicates(state);
+  if (btn.classList.contains("dup-keep-both") || btn.classList.contains("dup-keep-entry")) {
+    btn.closest(".dup-pair-card")?.remove();
+    return;
+  }
+  if (btn.classList.contains("dup-remove-a") || btn.classList.contains("dup-remove-b")) {
+    const pair = report.similarBullets.find((p) => p.id === dupId);
+    if (!pair) return;
+    dupUndoSnapshot = JSON.parse(JSON.stringify(state));
+    const target = btn.classList.contains("dup-remove-a") ? pair.a : pair.b;
+    state = normalizeLoadedState(window.ResumeDuplicates.removeBulletAt(state, target));
+    els.undoDuplicatesBtn?.classList.remove("hidden");
+    hydrateBuilderInputs();
+    persistDraft();
+    renderDuplicatePanel(true);
+    return;
+  }
+  if (btn.classList.contains("dup-merge-entry")) {
+    const pair = report.entryDupes.find((p) => p.id === dupId);
+    if (!pair) return;
+    dupUndoSnapshot = JSON.parse(JSON.stringify(state));
+    state = normalizeLoadedState(window.ResumeDuplicates.mergeEntryPair(state, pair));
+    els.undoDuplicatesBtn?.classList.remove("hidden");
+    hydrateBuilderInputs();
+    persistDraft();
+    renderDuplicatePanel(true);
+  }
+});
+
+// Version selector CRUD
+els.versionSelect?.addEventListener("change", () => {
+  const chosenId = els.versionSelect.value;
+  if (!chosenId) return;
+  versionsStore.activeId = chosenId;
+  const rec = getActiveVersionRecord();
+  state = normalizeLoadedState(rec?.data);
+  window.ResumeVersions?.saveVersionsStore(versionsStore);
+  hydrateBuilderInputs();
+});
+
+els.versionNewBtn?.addEventListener("click", () => {
+  const label = window.prompt("New version name:", `Resume ${versionsStore.versions.length + 1}`);
+  if (!label || !label.trim()) return;
+  const id = window.ResumeVersions.generateId();
+  state = defaultState();
+  versionsStore.versions.push({
+    id,
+    name: label.trim().slice(0, 60),
+    updatedAt: new Date().toISOString(),
+    data: state,
+  });
+  versionsStore.activeId = id;
+  persistDraft();
+  hydrateBuilderInputs();
+  showAlert(`Created version "${label.trim()}".`, true);
+});
+
+els.versionRenameBtn?.addEventListener("click", () => {
+  const active = getActiveVersionRecord();
+  if (!active) return;
+  const nextName = window.prompt("Rename resume version:", active.name);
+  if (!nextName || !nextName.trim()) return;
+  active.name = nextName.trim().slice(0, 60);
+  persistDraft();
+  renderVersionSelect();
+});
+
+els.versionDupBtn?.addEventListener("click", () => {
+  const active = getActiveVersionRecord();
+  if (!active) return;
+  const id = window.ResumeVersions.generateId();
+  const copyState = normalizeLoadedState(JSON.parse(JSON.stringify(state)));
+  versionsStore.versions.push({
+    id,
+    name: `${active.name} (Copy)`.slice(0, 60),
+    updatedAt: new Date().toISOString(),
+    data: copyState,
+  });
+  versionsStore.activeId = id;
+  state = copyState;
+  persistDraft();
+  hydrateBuilderInputs();
+  showAlert("Duplicated resume version.", true);
+});
+
+els.versionDelBtn?.addEventListener("click", () => {
+  if (versionsStore.versions.length <= 1) return;
+  const active = getActiveVersionRecord();
+  if (!active || !window.confirm(`Delete version "${active.name}"?`)) return;
+  versionsStore.versions = versionsStore.versions.filter((v) => v.id !== active.id);
+  versionsStore.activeId = versionsStore.versions[0].id;
+  state = normalizeLoadedState(versionsStore.versions[0].data);
+  persistDraft();
+  hydrateBuilderInputs();
+  showAlert("Version deleted.", true);
+});
+
 function applyImportedResume(payload) {
   const contact = payload.contact || {};
   const importedLinks = [
@@ -1244,10 +1888,11 @@ function applyImportedResume(payload) {
   const skillCats = skillsObj.categories && typeof skillsObj.categories === "object" ? skillsObj.categories : {};
   const interestsObj = payload.interests || {};
 
-  state = {
+  state = normalizeLoadedState({
     ...defaultState(),
     template: state.template,
     full_name: payload.name || "",
+    headline: contact.headline || "",
     email: contact.email || "",
     phone: contact.phone || "",
     location: contact.location || "",
@@ -1270,10 +1915,11 @@ function applyImportedResume(payload) {
     section_order: Array.isArray(payload.section_order) ? payload.section_order : [],
     tailoredResult: null,
     useTailored: false,
-  };
+  });
 
   hydrateBuilderInputs();
   persistDraft();
+  renderDuplicatePanel(true);
 }
 
 els.importBtn.addEventListener("click", async () => {
@@ -1340,19 +1986,40 @@ els.importTextBtn?.addEventListener("click", async () => {
 els.ctaStartBuilder.addEventListener("click", () => {
   switchMode("builder");
   goToStep(1);
-  els.fullName.focus();
+  els.importFile?.focus();
 });
 
-els.ctaSwitchAnalyzer.addEventListener("click", () => {
-  switchMode("analyzer");
-  analyzerWidget?.focusInput();
+els.focusManualBtn?.addEventListener("click", () => {
+  els.fullName?.focus();
+  els.fullName?.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
-els.tabBuilder.addEventListener("click", () => switchMode("builder"));
-els.tabAnalyzer.addEventListener("click", () => switchMode("analyzer"));
+els.heroThumbs?.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.template = btn.dataset.heroTemplate;
+    persistDraft();
+    updateTemplateButtons();
+    renderPreview();
+  });
+});
 
-els.stepButtons.forEach((btn) => {
+els.mobilePreviewToggle?.addEventListener("click", () => {
+  const open = els.sidePreviewCard?.classList.toggle("is-mobile-open");
+  els.mobilePreviewToggle.setAttribute("aria-expanded", String(Boolean(open)));
+  els.mobilePreviewToggle.textContent = open ? "Hide Live Preview" : "Show Live Preview";
+});
+
+els.stepButtons.forEach((btn, idx) => {
   btn.addEventListener("click", () => goToStep(btn.dataset.step));
+  btn.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      els.stepButtons[Math.min(els.stepButtons.length - 1, idx + 1)]?.focus();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      els.stepButtons[Math.max(0, idx - 1)]?.focus();
+    }
+  });
 });
 
 els.quickPreviewBtn?.addEventListener("click", () => goToStep(3));
@@ -1453,9 +2120,12 @@ els.tailorBtn.addEventListener("click", async () => {
       showAlert(formatApiError(payload, "Unable to improve resume right now. Please try again."));
       return;
     }
-    state.improveResult = payload;
+    const filteredPayload = window.ResumeDuplicates
+      ? window.ResumeDuplicates.filterAiDiffsAndKeywords(payload, state)
+      : payload;
+    state.improveResult = filteredPayload;
     state.acceptedChanges = {};
-    (payload.changes || []).forEach((ch) => {
+    (filteredPayload.changes || []).forEach((ch) => {
       state.acceptedChanges[ch.id] = true;
     });
     state.useTailored = true;
@@ -1463,11 +2133,85 @@ els.tailorBtn.addEventListener("click", async () => {
     renderTailorInsights();
     renderPreview();
   } catch {
-    showAlert("Network error while contacting AI service.");
+    showAlert("Unable to reach AI service right now. Try Retry or check your connection.");
   } finally {
-    els.tailorBtn.disabled = false;
+    els.tailorBtn.disabled = isApiOnline === false;
     els.tailorBtn.textContent = "Tailor with AI";
   }
+});
+
+// Optional Cover Letter generator
+els.generateClBtn?.addEventListener("click", async () => {
+  if (!validateDetailsStep()) {
+    goToStep(1);
+    return;
+  }
+  const jd = state.job_description.trim();
+  if (jd.length < 20) {
+    els.clStatus.textContent = "Paste a job description (at least 20 characters) above first.";
+    return;
+  }
+  els.generateClBtn.disabled = true;
+  els.generateClBtn.textContent = "Generating...";
+  els.clStatus.textContent = "Writing truth-first cover letter...";
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/cover-letter`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Client-Id": CLIENT_ID,
+      },
+      body: JSON.stringify({
+        profile: buildProfilePayload({ useTailoredCopy: true }),
+        job_description: jd,
+        company_name: els.clCompany?.value?.trim() || "",
+        role_title: els.clRole?.value?.trim() || "",
+        tone: els.clTone?.value || "professional",
+      }),
+    });
+    const payload = await safeParseJson(response);
+    if (!response.ok) {
+      els.clStatus.textContent = formatApiError(payload, "Could not generate cover letter.");
+      return;
+    }
+    if (els.clOutput) els.clOutput.value = payload.cover_letter || "";
+    els.clOutputWrap?.classList.remove("hidden");
+    els.copyClBtn?.classList.remove("hidden");
+    els.downloadClBtn?.classList.remove("hidden");
+    const warns = payload.validation_warnings?.length
+      ? ` Note: ${payload.validation_warnings.join(" ")}`
+      : "";
+    els.clStatus.textContent = `Cover letter ready (${payload.ai_provider || "AI"}).${warns}`;
+  } catch {
+    els.clStatus.textContent = "Network error while generating cover letter.";
+  } finally {
+    els.generateClBtn.disabled = isApiOnline === false;
+    els.generateClBtn.textContent = "Generate Cover Letter";
+  }
+});
+
+els.copyClBtn?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(els.clOutput?.value || "");
+    els.clStatus.textContent = "Cover letter copied.";
+  } catch {
+    els.clStatus.textContent = "Copy failed — select and copy manually.";
+  }
+});
+
+els.downloadClBtn?.addEventListener("click", () => {
+  const text = els.clOutput?.value || "";
+  if (!text) return;
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const slug = (state.full_name || "resume").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "candidate";
+  link.href = url;
+  link.download = `${slug}-cover-letter.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => window.URL.revokeObjectURL(url), 10000);
 });
 
 els.changesDiffList?.addEventListener("click", (event) => {
@@ -1509,6 +2253,27 @@ els.toggleTailoredBtn.addEventListener("click", () => {
   renderPreview();
 });
 
+els.stagePills?.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.template = btn.dataset.stageTemplate;
+    persistDraft();
+    updateTemplateButtons();
+    renderPreview();
+  });
+});
+
+els.hideHeroBtn?.addEventListener("click", () => setHeroCollapsed(true));
+els.showHeroBtn?.addEventListener("click", () => setHeroCollapsed(false));
+
+els.applyAtsBtn?.addEventListener("click", () => {
+  state = repairLeakedHeaderSection(state);
+  state.template = "classic";
+  state.section_order = [...ATS_SECTION_ORDER];
+  persistDraft();
+  hydrateBuilderInputs();
+  showAlert("Applied standard ATS section order and Classic ATS layout.", true);
+});
+
 els.templateCards.forEach((btn) => {
   btn.addEventListener("click", () => {
     state.template = btn.dataset.template;
@@ -1523,8 +2288,9 @@ async function exportResumeFile(endpoint, extension, btnEl, defaultLabel) {
     goToStep(1);
     return;
   }
+  const labelTarget = btnEl.querySelector("[data-export-label]") || btnEl;
   btnEl.disabled = true;
-  btnEl.textContent = `Generating ${extension.toUpperCase()}...`;
+  labelTarget.textContent = `Generating ${extension.toUpperCase()}...`;
   els.downloadStatus.textContent = "";
 
   try {
@@ -1547,13 +2313,16 @@ async function exportResumeFile(endpoint, extension, btnEl, defaultLabel) {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.URL.revokeObjectURL(url);
-    els.downloadStatus.textContent = `${extension.toUpperCase()} downloaded.`;
+    setTimeout(() => window.URL.revokeObjectURL(url), 10000);
+    const hasUnicodeFallback = response.headers.get("X-Pdf-Unicode-Fallback") === "true";
+    els.downloadStatus.textContent = hasUnicodeFallback
+      ? `${extension.toUpperCase()} downloaded. Tip: Non-Latin scripts detected — use Print PDF or Download DOCX for full Unicode glyphs.`
+      : `${extension.toUpperCase()} downloaded.`;
   } catch {
     els.downloadStatus.textContent = `Could not download ${extension.toUpperCase()}.`;
   } finally {
     btnEl.disabled = false;
-    btnEl.textContent = defaultLabel;
+    labelTarget.textContent = defaultLabel;
   }
 }
 
@@ -1565,6 +2334,28 @@ els.downloadDocxBtn?.addEventListener("click", () =>
   exportResumeFile("/api/export-docx", "docx", els.downloadDocxBtn, "Download DOCX")
 );
 
+els.downloadTxtBtn?.addEventListener("click", () => {
+  if (!validateDetailsStep()) {
+    goToStep(1);
+    return;
+  }
+  const profile = buildProfilePayload({ useTailoredCopy: true });
+  const text = window.ResumeVersions
+    ? window.ResumeVersions.buildPlainTextResume(profile)
+    : profile.summary;
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const slug = (state.full_name || "resume").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "resume";
+  link.href = url;
+  link.download = `${slug}-resume.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => window.URL.revokeObjectURL(url), 10000);
+  els.downloadStatus.textContent = "TXT downloaded.";
+});
+
 els.printPdfBtn.addEventListener("click", () => {
   renderPreview();
   window.print();
@@ -1575,26 +2366,55 @@ const analyzerWidget = window.initResumeAnalyzer
   ? window.initResumeAnalyzer(els.analyzerPanel, { apiBaseUrl: API_BASE_URL })
   : null;
 
-async function checkApi() {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/health`);
-    if (!response.ok) throw new Error("offline");
-    els.apiStatus.textContent = "API Online";
+function setApiState(nextState) {
+  isApiOnline = nextState === "ready";
+  if (nextState === "checking") {
+    els.apiStatus.textContent = "Checking...";
+    els.apiStatus.className = "status-badge";
+    els.apiStatus.title = "Checking API connection";
+    els.apiRetryBtn?.classList.add("hidden");
+  } else if (nextState === "ready") {
+    els.apiStatus.textContent = "Ready";
     els.apiStatus.className = "status-badge is-online";
-    if (els.mobileStatus) {
-      els.mobileStatus.textContent = "API Online";
-      els.mobileStatus.className = "status-badge is-online";
-    }
-  } catch {
-    els.apiStatus.textContent = "API Offline";
+    els.apiStatus.title = "API connected";
+    els.apiRetryBtn?.classList.add("hidden");
+  } else {
+    els.apiStatus.textContent = "Offline";
     els.apiStatus.className = "status-badge is-offline";
-    if (els.mobileStatus) {
-      els.mobileStatus.textContent = "API Offline";
-      els.mobileStatus.className = "status-badge is-offline";
-    }
+    els.apiStatus.title = "API offline: AI features disabled, builder & TXT export still work";
+    els.apiRetryBtn?.classList.remove("hidden");
+  }
+  const aiDisabled = nextState === "offline";
+  if (els.tailorBtn) {
+    els.tailorBtn.disabled = aiDisabled;
+    els.tailorBtn.title = aiDisabled ? "API Offline — click Retry to enable AI features" : "";
+  }
+  if (els.generateClBtn) {
+    els.generateClBtn.disabled = aiDisabled;
+    els.generateClBtn.title = aiDisabled ? "API Offline — click Retry to enable AI features" : "";
   }
 }
 
+async function checkApi() {
+  setApiState("checking");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/health`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("offline");
+    setApiState("ready");
+  } catch {
+    setApiState("offline");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+els.apiRetryBtn?.addEventListener("click", () => checkApi());
+
+setHeroCollapsed((() => { try { return window.localStorage.getItem("gd_hero_hidden") === "1"; } catch { return false; } })());
 hydrateBuilderInputs();
 goToStep(state.step || 1);
 checkApi();
