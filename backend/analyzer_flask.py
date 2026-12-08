@@ -281,7 +281,7 @@ def _get_gemini_api_key() -> str:
 
 def _call_gemini_analyzer(resume_text: str, job_description: str) -> dict[str, Any]:
     api_key = _get_gemini_api_key()
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     if not api_key:
         logger.error("GEMINI_API_KEY is not configured in environment.")
         raise GeminiUnexpectedError("Missing GEMINI_API_KEY")

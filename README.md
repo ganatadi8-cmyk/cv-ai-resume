@@ -60,7 +60,7 @@ cp .env.example .env
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 3. Install Python dependencies:
@@ -116,6 +116,6 @@ python -m pytest -v
 1. Connect this repository in Vercel (or run `npx vercel --prod` from `cv-ai-resume/`).
 2. In **Project Settings → Environment Variables**, set:
    - `GEMINI_API_KEY` (your server-side key)
-   - `GEMINI_MODEL` (e.g. `gemini-2.5-flash`)
+   - `GEMINI_MODEL` (e.g. `gemini-3.5-flash-lite`)
    - Optional builder vars (`OPENAI_API_KEY`, `PARSE_MODEL`, `IMPROVE_MODEL`, `DATABASE_URL`)
 3. `vercel.json` serves `frontend/` statically and routes `/api/(.*)` to `api/index.py` and `/analyzer` to `/analyzer.html`.
