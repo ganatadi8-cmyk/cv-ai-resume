@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="GD AI Resume Studio", lifespan=lifespan)
+app = FastAPI(title="CV AI Resume Studio", lifespan=lifespan)
 
 cors_kwargs = {
     "allow_origins": settings.cors_origins,
@@ -87,7 +87,7 @@ async def flask_analyzer_bridge(request: Request) -> Response:
 @app.get("/")
 @app.get("/api/health")
 def health_check() -> dict[str, str]:
-    return {"message": "GD AI Resume Studio API is running", "status": "ok"}
+    return {"message": "CV AI Resume Studio API is running", "status": "ok"}
 
 
 app.include_router(router)

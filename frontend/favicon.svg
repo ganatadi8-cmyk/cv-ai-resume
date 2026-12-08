@@ -1,10 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="GD AI Studio icon">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0f766e" />
-      <stop offset="100%" stop-color="#0d9488" />
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#g)" />
-  <text x="32" y="40" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="26" fill="#ffffff" letter-spacing="-1">GD</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CV AI Studio icon">
+  <rect width="64" height="64" rx="14" fill="#0f172a" />
+  <rect x="15" y="11" width="34" height="42" rx="6" fill="#ffffff" />
+  <text x="32" y="31" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="17" fill="#0f172a" letter-spacing="-0.5">CV</text>
+  <rect x="21" y="36" width="22" height="3" rx="1.5" fill="#475569" />
+  <rect x="21" y="42" width="16" height="3" rx="1.5" fill="#475569" />
+  <path d="M47 10 L49.5 16.5 L56 19 L49.5 21.5 L47 28 L44.5 21.5 L38 19 L44.5 16.5 Z" fill="#14b8a6" stroke="#0f172a" stroke-width="2" />
 </svg>

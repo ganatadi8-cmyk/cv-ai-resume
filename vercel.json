@@ -13,7 +13,7 @@
       ]
     },
     {
-      "source": "/(|index.html|analyzer.html|app.js|analyzer.js|duplicates.js|versions.js|styles.css|404.html)",
+      "source": "/(|index.html|analyzer.html|app.js|analyzer.js|duplicates.js|versions.js|styles.css|404.html|logo.png)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
