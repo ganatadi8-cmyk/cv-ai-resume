@@ -271,8 +271,16 @@ class GeminiUnexpectedError(RuntimeError):
     """Raised on configuration, 404, parse, or other upstream failures."""
 
 
+def _get_gemini_api_key() -> str:
+    for env_name in ("GEMINI_API_KEY", "Gemini_API_Key_3", "Gemini_API_Key", "RESUME_ANALYZER"):
+        val = os.getenv(env_name, "").strip()
+        if val:
+            return val
+    return ""
+
+
 def _call_gemini_analyzer(resume_text: str, job_description: str) -> dict[str, Any]:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    api_key = _get_gemini_api_key()
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
     if not api_key:
         logger.error("GEMINI_API_KEY is not configured in environment.")

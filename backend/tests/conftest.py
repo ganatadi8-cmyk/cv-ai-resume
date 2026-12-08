@@ -7,6 +7,7 @@ os.environ["AI_REQUESTS_PER_HOUR"] = "100"
 os.environ.pop("OPENAI_API_KEY", None)
 os.environ.pop("GEMINI_API_KEY", None)
 os.environ.pop("Gemini_API_Key", None)
+os.environ.pop("Gemini_API_Key_3", None)
 os.environ.pop("RESUME_ANALYZER", None)
 
 import pytest

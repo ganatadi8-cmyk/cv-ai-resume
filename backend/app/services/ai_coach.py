@@ -98,6 +98,7 @@ class AICoachService:
     def _gemini_key() -> str:
         return (
             os.getenv("GEMINI_API_KEY", "").strip()
+            or os.getenv("Gemini_API_Key_3", "").strip()
             or os.getenv("Gemini_API_Key", "").strip()
             or os.getenv("RESUME_ANALYZER", "").strip()
         )

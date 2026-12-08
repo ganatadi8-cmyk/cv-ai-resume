@@ -245,3 +245,32 @@ def test_flask_rate_limit_5_per_hour_by_ip(monkeypatch):
         content_type="multipart/form-data",
     )
     assert other_ip.status_code == 200
+
+
+def test_flask_accepts_legacy_gemini_env_keys(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("RESUME_ANALYZER", "legacy-vercel-key")
+    payload = json.dumps(
+        {
+            "score": 81,
+            "strengths": ["Clean Python portfolio"],
+            "weaknesses": ["Add quantified metrics"],
+            "missing_keywords": [],
+            "top_fixes": ["Quantify API latency gains"],
+        }
+    )
+    captured = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["key"] = (headers or {}).get("x-goog-api-key")
+        return FakeResponse(200, {"candidates": [{"content": {"parts": [{"text": payload}]}}]})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    flask_client = analyzer_flask.analyzer_app.test_client()
+    resp = flask_client.post(
+        "/api/analyze",
+        data={"resume": (io.BytesIO(_sample_pdf_bytes()), "resume.pdf")},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert captured["key"] == "legacy-vercel-key"
