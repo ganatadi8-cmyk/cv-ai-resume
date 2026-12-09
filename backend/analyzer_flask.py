@@ -31,7 +31,7 @@ if not logger.handlers:
 logger.setLevel(logging.INFO)
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
 RETRY_WAITS_SECONDS = (1, 2, 4)
 RATE_LIMIT_WINDOW_SECONDS = 3600
 MAX_CACHE_ENTRIES = 200
@@ -162,6 +162,8 @@ def extract_resume_text_from_bytes(file_bytes: bytes, extension: str) -> str:
             raw_text = _extract_pdf_text(temp_path)
         elif extension == ".docx":
             raw_text = _extract_docx_text(temp_path)
+        elif extension == ".txt":
+            raw_text = Path(temp_path).read_text(encoding="utf-8", errors="ignore")
         else:
             raise ValueError(f"Unsupported extension: {extension}")
     finally:
@@ -203,6 +205,29 @@ def _clean_string_list(value: Any, limit: int | None = None) -> list[str]:
     return cleaned
 
 
+def _normalize_interview_questions(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    questions: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        q_text = re.sub(r"\s+", " ", str(item.get("question") or "")).strip()
+        why_text = re.sub(r"\s+", " ", str(item.get("why_it_matters") or "")).strip()
+        points = _clean_string_list(item.get("strong_answer_points"), limit=4)
+        if q_text:
+            questions.append(
+                {
+                    "question": q_text,
+                    "why_it_matters": why_text,
+                    "strong_answer_points": points,
+                }
+            )
+        if len(questions) >= 6:
+            break
+    return questions
+
+
 def _normalize_gemini_result(raw_text: str, has_jd: bool) -> dict[str, Any]:
     cleaned_json = _strip_code_fences(raw_text)
     parsed = json.loads(cleaned_json)
@@ -218,7 +243,7 @@ def _normalize_gemini_result(raw_text: str, has_jd: bool) -> dict[str, Any]:
     strengths = _clean_string_list(parsed.get("strengths"), limit=3)
     weaknesses = _clean_string_list(parsed.get("weaknesses"), limit=3)
     missing_keywords = (
-        _clean_string_list(parsed.get("missing_keywords"), limit=10)
+        _clean_string_list(parsed.get("missing_keywords"), limit=12)
         if has_jd
         else []
     )
@@ -227,12 +252,27 @@ def _normalize_gemini_result(raw_text: str, has_jd: bool) -> dict[str, Any]:
     if not strengths or not weaknesses or not top_fixes:
         raise ValueError("Gemini output missing required lists")
 
+    ai_summary = re.sub(r"\s+", " ", str(parsed.get("ai_summary") or "")).strip()
+    matched_skills = _clean_string_list(parsed.get("matched_skills"), limit=15)
+    job_alignment_advice = _clean_string_list(parsed.get("job_alignment_advice"), limit=5)
+    interview_questions = _normalize_interview_questions(parsed.get("interview_questions"))
+    answer_strategy = _clean_string_list(parsed.get("answer_strategy"), limit=5)
+    study_plan = _clean_string_list(parsed.get("study_plan"), limit=7)
+    recruiter_pitch = re.sub(r"\s+", " ", str(parsed.get("recruiter_pitch") or "")).strip()
+
     return {
         "score": score,
         "strengths": strengths,
         "weaknesses": weaknesses,
         "missing_keywords": missing_keywords,
         "top_fixes": top_fixes,
+        "matched_skills": matched_skills,
+        "ai_summary": ai_summary,
+        "job_alignment_advice": job_alignment_advice,
+        "interview_questions": interview_questions,
+        "answer_strategy": answer_strategy,
+        "study_plan": study_plan,
+        "recruiter_pitch": recruiter_pitch,
     }
 
 
@@ -245,19 +285,29 @@ def _build_prompt(resume_text: str, job_description: str) -> str:
     jd_section = (
         f"\nJob Description:\n{trimmed_jd}\n"
         if trimmed_jd
-        else "\nJob Description: None provided (return missing_keywords as []).\n"
+        else "\nJob Description: None provided (return missing_keywords as [] and base interview prep & 7-day study plan on the candidate's target role and weak spots).\n"
     )
     return (
-        "Analyze this resume in simple, beginner-friendly English. "
-        "Keep every item to one short plain sentence. Do not invent facts.\n"
-        "Return ONLY valid JSON with this exact shape:\n"
-        '{"score": number, "strengths": [], "weaknesses": [], "missing_keywords": [], "top_fixes": []}\n'
+        "You are an expert career coach and resume analyzer. Use clear, beginner-friendly English. "
+        "NEVER invent skills, companies, dates, or achievements the candidate did not include.\n"
+        "Return ONLY valid JSON matching this exact shape:\n"
+        '{"score": number, "strengths": [], "weaknesses": [], "missing_keywords": [], "top_fixes": [], '
+        '"matched_skills": [], "ai_summary": "", "job_alignment_advice": [], '
+        '"interview_questions": [{"question": "", "why_it_matters": "", "strong_answer_points": ["", ""]}], '
+        '"answer_strategy": [], "study_plan": [], "recruiter_pitch": ""}\n'
         "Rules:\n"
         "- score: integer 0 to 100\n"
-        "- strengths: max 3 short bullets\n"
-        "- weaknesses: max 3 short bullets\n"
-        "- missing_keywords: short skill/keyword strings missing vs job description, or [] if no job description\n"
-        "- top_fixes: max 3 numbered-style one-line improvements (no numbering prefix needed)\n"
+        "- strengths: max 3 short one-line bullets\n"
+        "- weaknesses: max 3 short one-line bullets\n"
+        "- missing_keywords: missing skills vs job description, or [] if no job description\n"
+        "- top_fixes: 3 short one-line improvements\n"
+        "- matched_skills: key skills demonstrated in the resume\n"
+        "- ai_summary: 2-3 sentence tailored fit summary separating strengths from gaps\n"
+        "- job_alignment_advice: 3 concise bullets connecting candidate experience to the role\n"
+        "- interview_questions: 5 tailored questions, each with why_it_matters and 2 strong_answer_points from their resume\n"
+        "- answer_strategy: 4 practical bullets for answering interviews\n"
+        "- study_plan: exactly 7 items formatted 'Day 1: ...' through 'Day 7: ...' targeting gaps & interview prep\n"
+        "- recruiter_pitch: 2-3 sentence spoken pitch grounded in real resume experience\n"
         f"{jd_section}"
         f"\nResume:\n{trimmed_resume}"
     )

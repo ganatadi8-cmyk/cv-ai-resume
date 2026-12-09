@@ -1,6 +1,6 @@
 (function (global) {
   const MAX_BYTES = 5 * 1024 * 1024;
-  const ALLOWED_EXTENSIONS = [".pdf", ".docx"];
+  const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".txt"];
 
   function escapeText(value) {
     return String(value ?? "")
@@ -40,8 +40,8 @@
     mountEl.innerHTML = `
       <div class="ra-shell">
         <header class="ra-header">
-          <h1 class="ra-title">📄 Resume Analyzer</h1>
-          <p class="ra-subtitle">Upload your resume. Get instant feedback.</p>
+          <h1 class="ra-title">📄 Resume Analyzer &amp; 7-Day Prep</h1>
+          <p class="ra-subtitle">Upload your resume. Get instant score, interview questions &amp; 7-day study plan.</p>
         </header>
 
         <section class="ra-card ra-upload-card" data-ra-upload>
@@ -51,17 +51,17 @@
               data-ra-dropzone
               tabindex="0"
               role="button"
-              aria-label="Drag and drop or click to upload a PDF or DOCX (max 5 MB)"
+              aria-label="Drag and drop or click to upload a PDF, DOCX, or TXT (max 5 MB)"
             >
               <input
                 type="file"
                 class="ra-file-input"
                 data-ra-file
                 name="resume"
-                accept=".pdf,.docx"
+                accept=".pdf,.docx,.txt"
               />
               <div class="ra-drop-icon" aria-hidden="true">⬆️</div>
-              <p class="ra-drop-title">Drop PDF or DOCX here (max 5 MB)</p>
+              <p class="ra-drop-title">Drop PDF, DOCX, or TXT here (max 5 MB)</p>
               <p class="ra-file-chip hidden" data-ra-file-chip></p>
             </div>
 
@@ -127,6 +127,43 @@
             <ol class="ra-ordered-list" data-ra-fixes></ol>
           </article>
 
+          <article class="ra-card hidden" data-ra-summary-card>
+            <h3 class="ra-card-heading">🧭 AI Fit Summary</h3>
+            <p class="ra-summary-text" data-ra-summary></p>
+            <div class="hidden" data-ra-matched-wrap>
+              <p class="ra-sublabel">Matched skills</p>
+              <div class="ra-tags" data-ra-matched></div>
+            </div>
+          </article>
+
+          <article class="ra-card hidden" data-ra-alignment-card>
+            <h3 class="ra-card-heading">🎯 Job Alignment Advice</h3>
+            <ul class="ra-list" data-ra-alignment></ul>
+          </article>
+
+          <article class="ra-card hidden" data-ra-questions-card>
+            <h3 class="ra-card-heading">🎤 Likely Interview Questions</h3>
+            <div class="ra-question-list" data-ra-questions></div>
+          </article>
+
+          <article class="ra-card hidden" data-ra-strategy-card>
+            <h3 class="ra-card-heading">♟️ Answer Strategy</h3>
+            <ul class="ra-list" data-ra-strategy></ul>
+          </article>
+
+          <article class="ra-card hidden" data-ra-study-card>
+            <h3 class="ra-card-heading">📅 7-Day Study Plan</h3>
+            <ol class="ra-study-list" data-ra-study></ol>
+          </article>
+
+          <article class="ra-card hidden" data-ra-pitch-card>
+            <div class="section-head" style="margin-bottom: 10px;">
+              <h3 class="ra-card-heading" style="margin: 0;">🗣️ Recruiter Pitch</h3>
+              <button type="button" class="btn btn-ghost btn-sm" data-ra-copy-pitch>Copy Pitch</button>
+            </div>
+            <p class="ra-pitch-box" data-ra-pitch></p>
+          </article>
+
           <div class="ra-actions">
             <button type="button" class="btn btn-secondary ra-reset-btn" data-ra-reset>
               🔁 Analyze Another
@@ -158,6 +195,21 @@
     const keywordsCard = mountEl.querySelector("[data-ra-keywords-card]");
     const keywordsEl = mountEl.querySelector("[data-ra-keywords]");
     const fixesEl = mountEl.querySelector("[data-ra-fixes]");
+    const summaryCard = mountEl.querySelector("[data-ra-summary-card]");
+    const summaryEl = mountEl.querySelector("[data-ra-summary]");
+    const matchedWrap = mountEl.querySelector("[data-ra-matched-wrap]");
+    const matchedEl = mountEl.querySelector("[data-ra-matched]");
+    const alignmentCard = mountEl.querySelector("[data-ra-alignment-card]");
+    const alignmentEl = mountEl.querySelector("[data-ra-alignment]");
+    const questionsCard = mountEl.querySelector("[data-ra-questions-card]");
+    const questionsEl = mountEl.querySelector("[data-ra-questions]");
+    const strategyCard = mountEl.querySelector("[data-ra-strategy-card]");
+    const strategyEl = mountEl.querySelector("[data-ra-strategy]");
+    const studyCard = mountEl.querySelector("[data-ra-study-card]");
+    const studyEl = mountEl.querySelector("[data-ra-study]");
+    const pitchCard = mountEl.querySelector("[data-ra-pitch-card]");
+    const pitchEl = mountEl.querySelector("[data-ra-pitch]");
+    const copyPitchBtn = mountEl.querySelector("[data-ra-copy-pitch]");
     const resetBtn = mountEl.querySelector("[data-ra-reset]");
 
     function showError(message) {
@@ -251,9 +303,70 @@
         .map((item) => `<li>${escapeText(item)}</li>`)
         .join("");
 
+      const summary = String(data.ai_summary || "").trim();
+      const matchedSkills = Array.isArray(data.matched_skills) ? data.matched_skills : [];
+      if (summary || matchedSkills.length) {
+        summaryCard.classList.remove("hidden");
+        summaryEl.textContent = summary;
+        summaryEl.classList.toggle("hidden", !summary);
+        matchedWrap.classList.toggle("hidden", !matchedSkills.length);
+        matchedEl.innerHTML = matchedSkills
+          .map((kw) => `<span class="ra-tag ra-tag-match">${escapeText(kw)}</span>`)
+          .join("");
+      } else {
+        summaryCard.classList.add("hidden");
+      }
+
+      const alignment = Array.isArray(data.job_alignment_advice) ? data.job_alignment_advice : [];
+      alignmentCard.classList.toggle("hidden", !alignment.length);
+      alignmentEl.innerHTML = alignment.map((item) => `<li>${escapeText(item)}</li>`).join("");
+
+      const questions = Array.isArray(data.interview_questions) ? data.interview_questions : [];
+      questionsCard.classList.toggle("hidden", !questions.length);
+      questionsEl.innerHTML = questions
+        .map(
+          (q) => `
+          <div class="ra-question-card">
+            <strong>${escapeText(q.question)}</strong>
+            ${q.why_it_matters ? `<p class="ra-why-text">${escapeText(q.why_it_matters)}</p>` : ""}
+            ${
+              Array.isArray(q.strong_answer_points) && q.strong_answer_points.length
+                ? `<ul class="ra-list">${q.strong_answer_points.map((pt) => `<li>${escapeText(pt)}</li>`).join("")}</ul>`
+                : ""
+            }
+          </div>`
+        )
+        .join("");
+
+      const strategy = Array.isArray(data.answer_strategy) ? data.answer_strategy : [];
+      strategyCard.classList.toggle("hidden", !strategy.length);
+      strategyEl.innerHTML = strategy.map((item) => `<li>${escapeText(item)}</li>`).join("");
+
+      const studyPlan = Array.isArray(data.study_plan) ? data.study_plan : [];
+      studyCard.classList.toggle("hidden", !studyPlan.length);
+      studyEl.innerHTML = studyPlan
+        .map((item) => `<li>${escapeText(item)}</li>`)
+        .join("");
+
+      const pitch = String(data.recruiter_pitch || "").trim();
+      pitchCard.classList.toggle("hidden", !pitch);
+      pitchEl.textContent = pitch;
+      if (copyPitchBtn) copyPitchBtn.textContent = "Copy Pitch";
+
       uploadCard.classList.add("hidden");
       resultsWrap.classList.remove("hidden");
     }
+
+    copyPitchBtn?.addEventListener("click", async () => {
+      const text = pitchEl?.textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyPitchBtn.textContent = "Copied!";
+      } catch {
+        copyPitchBtn.textContent = "Copy failed";
+      }
+    });
 
     dropzone.addEventListener("click", () => fileInput.click());
     dropzone.addEventListener("keydown", (event) => {

@@ -145,7 +145,7 @@ def test_flask_analyze_docx_with_jd_and_file_hash_cache(monkeypatch):
 def test_flask_rejects_unreadable_or_oversized_files(client):
     bad_ext = client.post(
         "/api/analyze",
-        files={"resume": ("notes.txt", b"hello world resume content", "text/plain")},
+        files={"resume": ("notes.png", b"hello world resume content", "image/png")},
     )
     assert bad_ext.status_code == 400
     assert bad_ext.json()["error"] == "Could not read this file. Try another."
@@ -274,3 +274,47 @@ def test_flask_accepts_legacy_gemini_env_keys(monkeypatch):
     )
     assert resp.status_code == 200
     assert captured["key"] == "legacy-vercel-key"
+
+
+def test_flask_returns_full_interview_kit_and_7_day_study_plan_and_accepts_txt(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    payload = json.dumps(
+        {
+            "score": 88,
+            "strengths": ["Strong Python & FastAPI foundation"],
+            "weaknesses": ["No cloud Kubernetes project listed"],
+            "missing_keywords": ["Kubernetes"],
+            "top_fixes": ["Highlight container orchestration practice"],
+            "matched_skills": ["Python", "FastAPI", "SQL"],
+            "ai_summary": "Candidate aligns well with Python and FastAPI requirements.",
+            "job_alignment_advice": ["Lead with FastAPI project architecture."],
+            "interview_questions": [
+                {
+                    "question": "How do you validate API schemas in FastAPI?",
+                    "why_it_matters": "Tests backend reliability habits.",
+                    "strong_answer_points": ["Mention Pydantic models", "Mention HTTP status codes"],
+                }
+            ],
+            "answer_strategy": ["Use STAR structure for debugging stories."],
+            "study_plan": [f"Day {d}: Practice backend & Kubernetes basics." for d in range(1, 8)],
+            "recruiter_pitch": "I am a backend developer experienced in Python, FastAPI, and SQL.",
+        }
+    )
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda *args, **kwargs: FakeResponse(200, {"candidates": [{"content": {"parts": [{"text": payload}]}}]}),
+    )
+
+    resp = client.post(
+        "/api/analyze",
+        files={"resume": ("resume.txt", b"Alex Student\nPython FastAPI SQL developer building APIs.", "text/plain")},
+        data={"job_description": "Seeking Python FastAPI SQL Kubernetes backend intern"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["matched_skills"] == ["Python", "FastAPI", "SQL"]
+    assert "Candidate aligns well" in body["ai_summary"]
+    assert len(body["interview_questions"]) == 1
+    assert len(body["study_plan"]) == 7
+    assert body["recruiter_pitch"].startswith("I am a backend developer")
